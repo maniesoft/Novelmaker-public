@@ -1087,6 +1087,7 @@
   "Set as default": "За замовчуванням",
   "Settings": "Налаштування",
   "Shorten": "Скоротити",
+  "Shortened to the last complete sentence: the length limit from the “Words” input was reached (words × factor + buffer). Increase the factor or buffer in Settings to allow longer texts.": "Скорочено до останнього завершеного речення: досягнуто обмеження довжини з поля «Words» (слова × коефіцієнт + буфер). Щоб дозволити довші тексти, збільште коефіцієнт або буфер у налаштуваннях.",
   "Show": "Показати",
   "Show full prompt": "Показати весь промпт",
   "Show model list": "Показати список моделей",

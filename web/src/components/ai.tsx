@@ -668,6 +668,19 @@ export function ReasoningBox({ reasoning, text, streaming, className }: { reason
   );
 }
 
+/** Hinweis, warum eine Generierung vorzeitig endete (finish vom Server). */
+export function FinishNote({ finish, className }: { finish: string | null | undefined; className?: string }) {
+  const text =
+    finish === 'length'
+      ? t('Cut off (max_tokens reached).')
+      : finish === 'length-words'
+        ? t('Shortened to the last complete sentence: the length limit from the “Words” input was reached (words × factor + buffer). Increase the factor or buffer in Settings to allow longer texts.')
+        : finish === 'length-reasoning'
+          ? t('Cut off: the model used up max_tokens while thinking. Increase the thinking reserve in Settings.')
+          : null;
+  return text ? <div className={cn('text-xs text-amber-700', className)}>{text}</div> : null;
+}
+
 export function WarningsList({ warnings }: { warnings: { level: string; message: string }[] }) {
   if (!warnings.length) return null;
   return (

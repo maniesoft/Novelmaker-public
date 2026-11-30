@@ -6,6 +6,7 @@ import {
   estimateMessagesTokens,
   estimateTokens,
   t,
+  trimToLastSentence,
   wordsToTokens,
   type CostEstimate,
   type GenerateRequest,
@@ -209,8 +210,9 @@ export async function runGeneration(o: RunOptions): Promise<RunResult> {
       } else if (ev.type === 'finish') finish = ev.reason;
       o.onEvent?.(ev);
       if (ev.type === 'delta' && o.outputLimit && estimateTokens(text) >= o.outputLimit) {
-        // Grenze für den sichtbaren Text erreicht: abbrechen (schließt die Verbindung zum Anbieter)
-        finish = 'length';
+        // Grenze für den sichtbaren Text („Words“) erreicht: abbrechen (schließt die Verbindung zum Anbieter).
+        // Eigener Grund, damit es nicht wie ein Abbruch durch max_tokens beim Anbieter aussieht.
+        finish = 'length-words';
         break;
       }
     }
@@ -225,8 +227,11 @@ export async function runGeneration(o: RunOptions): Promise<RunResult> {
   // Das Nachdenken hat die Reserve aufgebraucht.
   if (finish === 'length' && o.outputLimit && estimateTokens(text) < o.outputLimit) finish = 'length-reasoning';
   const pt = promptTokens ?? estimateMessagesTokens(o.messages);
+  // Kosten nach allem, was der Anbieter erzeugt hat – auch dem Rest, der gleich weggekürzt wird
   const ct = completionTokens ?? estimateTokens(text) + estimateTokens(reasoning);
   if (cost == null) cost = estimateCost(o.db, { providerId: o.provider.id, modelId: o.modelId }, pt, ct);
+  // Selbst abgebrochen: nicht mitten im Satz aufhören, sondern am letzten Satzende
+  if (finish === 'length-words') text = trimToLastSentence(text);
   const durationMs = Date.now() - started;
   finishLog(o.db, logId, { response: text, reasoning, promptTokens: pt, completionTokens: ct, cost, durationMs, status, error });
   return { text, reasoning, status, error, logId, promptTokens: pt, completionTokens: ct, cost, finish, durationMs };

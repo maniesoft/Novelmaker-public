@@ -1007,6 +1007,7 @@
   "Set as default": "Come predefinito",
   "Settings": "Impostazioni",
   "Shorten": "Accorcia",
+  "Shortened to the last complete sentence: the length limit from the “Words” input was reached (words × factor + buffer). Increase the factor or buffer in Settings to allow longer texts.": "Accorciato all’ultima frase completa: è stato raggiunto il limite di lunghezza dell’input «Words» (parole × fattore + margine). Aumenta il fattore o il margine nelle Impostazioni per consentire testi più lunghi.",
   "Show": "Mostra",
   "Show full prompt": "Mostra l'intero prompt",
   "Show model list": "Mostra elenco modelli",

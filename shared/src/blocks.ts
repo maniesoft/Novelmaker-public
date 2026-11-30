@@ -465,17 +465,20 @@ export function compileBlockPrompt(spec: BlockPromptSpec, type: PromptType, lang
   }
 
   // --- Aufgabe
-  const task: string[] = [compileText(spec.task, options, warnings)];
+  const task: string[] = [];
+  // Folgende Beats vor die Aufgabe: Sonst steht die (oft lange) Liste hinter der Anweisung mit der Wortzahl,
+  // und die Modelle schreiben deutlich über die gewünschte Länge hinaus.
+  const later = b('beatsAfter');
+  if (later) {
+    const e = later.beats && later.beats > 0 ? `beatsAfter(${Math.round(later.beats)})` : 'beatsAfter';
+    task.push(`{#if ${e}}\n${F.beatsAfter}\n${tag(F.tagBeatsAfter, `{${e}}`)}\n{#endif}`);
+  }
+  task.push(compileText(spec.task, options, warnings));
   if (b('selection')) task.push(tag(F.tagSelection, '{selection}'));
   const after = b('textAfter');
   if (after) {
     const e = after.words && after.words > 0 ? `wordsAfter(${Math.round(after.words)})` : 'textAfter';
     task.push(`{#if ${e}}\n${isEdit ? F.afterEdit : F.afterWrite}:\n${tag(F.tagAfter, `{${e}}`)}\n{#endif}`);
-  }
-  const later = b('beatsAfter');
-  if (later) {
-    const e = later.beats && later.beats > 0 ? `beatsAfter(${Math.round(later.beats)})` : 'beatsAfter';
-    task.push(`{#if ${e}}\n${F.beatsAfter}\n${tag(F.tagBeatsAfter, `{${e}}`)}\n{#endif}`);
   }
   if (type === EDIT && !b('selection')) warnings.push(t('“Selected text” is off — the AI won’t receive the passage to edit.'));
 

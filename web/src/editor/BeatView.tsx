@@ -10,6 +10,7 @@ import {
   ModelPicker,
   PreviewButton,
   PromptPicker,
+  FinishNote,
   ReasoningBox,
   useCostEstimate,
   useLastSelection,
@@ -149,10 +150,7 @@ export function BeatView({ node, getPos, editor, deleteNode }: NodeViewProps) {
             {gen.text || (streaming ? '' : <span className="text-sm text-stone-400">{t('No output.')}</span>)}
           </div>
           {gen.error && <div className="mt-2 rounded bg-red-50 px-2 py-1 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">{gen.error}</div>}
-          {gen.finish === 'length' && <div className="mt-1 text-xs text-amber-700">{t('Cut off (max_tokens reached).')}</div>}
-          {gen.finish === 'length-reasoning' && (
-            <div className="mt-1 text-xs text-amber-700">{t('Cut off: the model used up max_tokens while thinking. Increase the thinking reserve in Settings.')}</div>
-          )}
+          <FinishNote finish={gen.finish} className="mt-1" />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {!streaming && gen.text.trim() && (
               <Button size="sm" variant="primary" icon={<Check className="size-3.5" />} onClick={accept}>

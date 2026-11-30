@@ -420,6 +420,35 @@ function addNewBuiltinBlocks(db: DB) {
 }
 
 /**
+ * Baustein-Prompts neu übersetzen, wenn eine neuere Version andere Nachrichten daraus erzeugt (Reihenfolge,
+ * Rahmentexte). Die Nachrichten werden beim Speichern aus den Bausteinen erzeugt und blieben sonst im alten
+ * Aufbau stehen. Die Bausteine selbst und der Änderungszeitpunkt bleiben unberührt.
+ */
+function recompileBlockPrompts(db: DB) {
+  const prompts = new Map((db.prepare('SELECT id, type, lang FROM prompts').all() as Row[]).map((r) => [r.id as string, r]));
+  const rows = db.prepare('SELECT prompt_id, lang, messages, inputs, blocks FROM prompt_texts WHERE blocks IS NOT NULL').all() as Row[];
+  const updText = db.prepare('UPDATE prompt_texts SET messages = ?, inputs = ? WHERE prompt_id = ? AND lang = ?');
+  const updPrompt = db.prepare('UPDATE prompts SET messages = ?, inputs = ? WHERE id = ? AND lang = ?');
+  for (const r of rows) {
+    const p = prompts.get(r.prompt_id);
+    const spec = parseJson<BlockPromptSpec | null>(r.blocks, null);
+    if (!p || !spec?.blocks) continue;
+    let messages: string;
+    let inputs: string;
+    try {
+      const c = compileBlockPrompt(spec, p.type, langOf(r.lang, 'de'));
+      messages = JSON.stringify(c.messages);
+      inputs = JSON.stringify(c.inputs);
+    } catch {
+      continue; // kaputte Bausteine: Prompt bleibt, wie er ist
+    }
+    if (messages === r.messages && inputs === r.inputs) continue;
+    updText.run(messages, inputs, r.prompt_id, r.lang);
+    updPrompt.run(messages, inputs, r.prompt_id, r.lang);
+  }
+}
+
+/**
  * Mitgelieferte Prompts anlegen, falls sie fehlen (vom Nutzer gelöschte nicht wieder), und fehlende
  * Sprachfassungen ergänzen (vom Nutzer gelöschte Fassungen ebenfalls nicht).
  */
@@ -428,6 +457,7 @@ export function seedBuiltins(db: DB) {
   retirePersonasComponent(db);
   upgradeLegacyBuiltins(db);
   addNewBuiltinBlocks(db);
+  recompileBlockPrompts(db);
   const deleted = new Set(getSettingsValue<string[]>(db, 'deletedBuiltins', []));
   const deletedTexts = new Set(getSettingsValue<string[]>(db, 'deletedBuiltinTexts', []));
   const allTexts = loadTexts(db);

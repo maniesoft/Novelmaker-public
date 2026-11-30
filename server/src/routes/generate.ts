@@ -79,6 +79,8 @@ export function registerGenerateRoutes(app: FastifyInstance, ctx: AppContext) {
         finish: result.finish,
         durationMs: result.durationMs,
         status: result.status,
+        // an der Wortgrenze aufs letzte Satzende gekürzt: ersetzt den gestreamten Text
+        ...(result.finish === 'length-words' ? { text: result.text } : {}),
       });
     sse.end();
   });

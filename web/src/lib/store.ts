@@ -174,6 +174,8 @@ export const useGen = create<GenStore>((set, get) => ({
               if (raf) cancelAnimationFrame(raf);
               flush();
               update({
+                // Server hat den Text gekürzt (Längengrenze aus „Words“, endet am letzten Satzende)
+                ...(typeof data.text === 'string' ? { text: data.text } : {}),
                 status: data.status === 'aborted' ? 'aborted' : 'done',
                 cost: data.cost,
                 promptTokens: data.promptTokens,

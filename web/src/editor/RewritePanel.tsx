@@ -7,6 +7,7 @@ import {
   CostLine,
   EstimateChip,
   EstimateHover,
+  FinishNote,
   InputsForm,
   ModelPicker,
   PreviewButton,
@@ -182,6 +183,7 @@ function RewriteInner({ target, onClose }: { target: RewriteTarget; onClose: () 
       </div>
       {gen && <WarningsList warnings={gen.warnings.filter((w) => w.level !== 'info')} />}
       {gen?.error && <div className="mt-2 text-sm text-red-600">{gen.error}</div>}
+      <FinishNote finish={gen?.finish} className="mt-1" />
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {streaming ? (
           <Button variant="secondary" icon={<Square className="size-3" />} onClick={() => abort(genKey)}>
@@ -326,6 +328,7 @@ function ContinueInner({ target, onClose }: { target: ContinueTarget; onClose: (
         )}
         {gen && <WarningsList warnings={gen.warnings.filter((w) => w.level !== 'info')} />}
         {gen?.error && <div className="mt-2 text-sm text-red-600">{gen.error}</div>}
+        <FinishNote finish={gen?.finish} className="mt-1" />
         <div className="mt-2 flex items-center gap-2">
           {streaming ? (
             <Button size="sm" icon={<Square className="size-3" />} onClick={() => abort(genKey)}>

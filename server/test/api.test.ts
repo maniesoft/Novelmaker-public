@@ -22,12 +22,12 @@ let thinkerClosedEarly: Promise<boolean> = Promise.resolve(false);
 const sseData = (j: unknown) => `data: ${JSON.stringify(j)}\n\n`;
 
 /** Reasoning-Modell: erst Nachdenken, dann viel sichtbarer Text – Stück für Stück, damit ein Abbruch auffällt. */
-async function streamThinker(res: import('node:http').ServerResponse, contentChunks: number, finish: string): Promise<boolean> {
+async function streamThinker(res: import('node:http').ServerResponse, contentChunks: number, finish: string, content = 'Wort '): Promise<boolean> {
   let closed = false;
   res.on('close', () => (closed = true));
   const chunks = [
     ...Array.from({ length: 30 }, () => ({ delta: { reasoning: 'Ich überlege mir, wie die Szene weitergeht. ' } })),
-    ...Array.from({ length: contentChunks }, () => ({ delta: { content: 'Wort ' } })),
+    ...Array.from({ length: contentChunks }, () => ({ delta: { content } })),
   ];
   for (const choice of chunks) {
     if (closed) return true;
@@ -79,6 +79,8 @@ beforeAll(async () => {
       if (lastLlmBody.model === 'test/thinker') return void (thinkerClosedEarly = streamThinker(res, 400, 'stop'));
       // denkt, bis max_tokens erreicht ist, ohne sichtbaren Text
       if (lastLlmBody.model === 'test/overthinker') return void (thinkerClosedEarly = streamThinker(res, 0, 'length'));
+      // schreibt in ganzen Sätzen weit über die Wortzahl hinaus
+      if (lastLlmBody.model === 'test/talker') return void (thinkerClosedEarly = streamThinker(res, 100, 'stop', 'Er nickte langsam. Dann sah er '));
       const chunks = ['Hallo ', 'Welt. ', '1. Erster Beat\n2. Zweiter Beat'];
       for (const c of chunks) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}\n\n`);
       res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } })}\n\n`);
@@ -256,11 +258,32 @@ describe('API', () => {
     before('Schreib, was im Beat steht: {{Beat}}');
     seedBuiltins(db);
     expect(JSON.parse(stored().blocks).blocks.beatsAfter).toBeUndefined();
-    expect(stored().messages).toBe('[]');
+    // Nachrichten kommen weiter aus den eigenen Bausteinen – ohne „Folgende Beats“
+    expect(stored().messages).toContain('Schreib, was im Beat steht');
+    expect(stored().messages).not.toContain('folgendeBeats');
 
     before();
     seedBuiltins(db);
     expect(stored().messages).toContain('folgendeBeats');
+  });
+
+  it('Baustein-Prompts werden beim Start neu übersetzt; folgende Beats stehen vor der Aufgabe', async () => {
+    const spec = newBlockSpec('scene-beat-completion', 'de');
+    spec.task = 'Schreib {{Words}} Wörter: {{Beat}}';
+    spec.options = [{ name: 'Words', choices: [], default: '200' }];
+    const custom = await api('POST', '/api/prompts', { type: 'scene-beat-completion', name: 'Eigener Baustein-Prompt', blocks: spec, lang: 'de' });
+    const stored = () => db.prepare("SELECT messages, updated_at FROM prompt_texts WHERE prompt_id = ? AND lang = 'de'").get(custom.id) as { messages: string; updated_at: string };
+    const fresh = stored();
+    // Stand einer älteren Version: Nachrichten im alten Aufbau
+    db.prepare("UPDATE prompt_texts SET messages = '[]' WHERE prompt_id = ? AND lang = 'de'").run(custom.id);
+    seedBuiltins(db);
+    expect(stored().messages).toBe(fresh.messages);
+    expect(stored().updated_at).toBe(fresh.updated_at); // gilt nicht als Änderung
+    // letzte Nachricht: erst die folgenden Beats, dann die Anweisung mit der Wortzahl
+    const task = (JSON.parse(stored().messages) as { text: string }[]).at(-1)!.text;
+    expect(task.indexOf('folgendeBeats')).toBeGreaterThanOrEqual(0);
+    expect(task.indexOf('folgendeBeats')).toBeLessThan(task.indexOf('Wörter:'));
+    await api('DELETE', `/api/prompts/${custom.id}`);
   });
 
   it('Kodex: Band-Kopien von Serien-Einträgen – Band-Fassung gilt, Doppel zusammenführen', async () => {
@@ -460,15 +483,27 @@ describe('API', () => {
     expect(Math.ceil(r.reasoning.length / 3.5)).toBeGreaterThan(320);
     expect(r.text.startsWith('Wort ')).toBe(true);
     expect(Math.ceil(r.text.length / 3.5)).toBe(320);
-    expect(r.done.finish).toBe('length');
+    // eigener Grund – nicht „max_tokens erreicht“
+    expect(r.done.finish).toBe('length-words');
     expect(r.done.status).toBe('ok');
     expect(await thinkerClosedEarly).toBe(true); // Verbindung zum Anbieter beendet
-    // Kostenschätzung ohne Usage vom Anbieter berücksichtigt auch die Denk-Tokens
+    // Kostenschätzung ohne Usage vom Anbieter berücksichtigt auch die Denk-Tokens (und den weggekürzten Rest)
     expect(r.done.completionTokens).toBe(Math.ceil(r.text.length / 3.5) + Math.ceil(r.reasoning.length / 3.5));
+    // ohne Satzende: nur der Leerraum am Ende fällt weg, ganze Wörter bleiben
+    expect(r.done.text).toBe(r.text.trimEnd());
     // Nachdenken bleibt im Protokoll nachlesbar, getrennt von der Antwort
     const log = await api('GET', `/api/logs/${r.done.logId}`);
     expect(log.reasoning).toBe(r.reasoning);
-    expect(log.response).toBe(r.text);
+    expect(log.response).toBe(r.done.text);
+
+    // an der Grenze mitten im Satz: gekürzt bis zum letzten Satzende, der Rest wird ersetzt
+    const s = await generate('test/talker', 10);
+    expect(s.done.finish).toBe('length-words');
+    expect(s.text.endsWith('.')).toBe(false);
+    expect(s.done.text.endsWith('Er nickte langsam.')).toBe(true);
+    expect(s.text.startsWith(s.done.text)).toBe(true);
+    expect(s.done.text.length).toBeGreaterThan(s.text.length - 'Er nickte langsam. Dann sah er '.length);
+    expect((await api('GET', `/api/logs/${s.done.logId}`)).response).toBe(s.done.text);
 
     // Anbieter bricht bei max_tokens ab, bevor sichtbarer Text kommt → eigener Hinweis
     const o = await generate('test/overthinker', 10);
@@ -487,7 +522,7 @@ describe('API', () => {
     await generate('test/thinker', 10);
     expect(lastLlmBody.max_tokens).toBe(320);
     await api('PATCH', '/api/settings', { reasoningReserve: 8000 });
-  });
+  }, 30000); // Mock streamt Stück für Stück (unter Windows je Schritt deutlich über 1 ms)
 
   it('schätzt Tokens und Kosten vor dem Generieren', async () => {
     const providers = await api('GET', '/api/providers');
@@ -574,7 +609,7 @@ describe('API', () => {
     await app.inject({ method: 'POST', url: `/api/chats/${thread.id}/send`, payload: { content: 'Und dann?' } });
     expect(lastLlmBody.messages.some((m: any) => m.content.includes('Wort Wort'))).toBe(true);
     expect(lastLlmBody.messages.some((m: any) => m.content.includes('Ich überlege mir'))).toBe(false);
-  });
+  }, 30000); // Mock streamt Stück für Stück
 
   it('Zusammenfassungs-Job mit Schätzung und Band-Eintrag', async () => {
     const providers = await api('GET', '/api/providers');

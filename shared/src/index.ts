@@ -2,6 +2,7 @@ export * from './types';
 export * from './doc';
 export * from './codec';
 export * from './tokens';
+export * from './sentences';
 export * from './codex/matcher';
 export * from './codex/context';
 export * from './template/parser';
