@@ -135,7 +135,7 @@ Prompts are built from **blocks**, with no code: a role and style text, context 
 
 ![Model collection "Fiction" with four models from OpenRouter and Ollama and optional default parameters per model](docs/screenshots/model-collections.png)
 
-Add OpenRouter (with your API key) or a local server, load its model list, then collect your favourite models in **model collections** so the model picker stays short. Each model can carry default parameters: the common ones (temperature, top_p, max_tokens, …) as fields, anything else as free name/value rows. Collections can be imported from and exported to Novelcrafter.
+Add OpenRouter (with your API key) or a local server, load its model list, then collect your favourite models in **model collections** so the model picker stays short. Each model can carry default parameters: the common ones (temperature, top_p, max_tokens, …) as fields, anything else as free name/value rows. The *word count factor* (`words_factor`) is for models that misjudge length: at 0.5, a prompt asking for 300 words tells the model 150. Novelmaker doesn’t send it to the provider; the limit and the cost estimate stay with your number. Collections can be imported from and exported to Novelcrafter.
 
 ### Import and export
 

@@ -230,6 +230,21 @@ export function Popover({
     if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
     setPos({ top, left });
   }, [open, anchor, align]);
+  // Wächst der Inhalt nach dem Öffnen (z. B. Suchtreffer), so weit nach oben schieben, dass er im Fenster bleibt –
+  // das Popover ist fixiert, die Seite kann es nicht ins Bild scrollen.
+  useEffect(() => {
+    const el = ref.current;
+    if (!open || !el) return;
+    const ro = new ResizeObserver(() =>
+      setPos((p) => {
+        if (!p) return p;
+        const top = Math.max(8, Math.min(p.top, window.innerHeight - el.offsetHeight - 8));
+        return top === p.top ? p : { ...p, top };
+      }),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {

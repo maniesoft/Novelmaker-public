@@ -75,6 +75,8 @@ export function registerChatRoutes(app: FastifyInstance, { db }: AppContext) {
     const prep = prepareRender(db, {
       kind: 'chat',
       promptId,
+      model,
+      params: body.params,
       novelId: thread.novelId,
       message: content,
       inputs: thread.inputs,

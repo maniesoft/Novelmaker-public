@@ -135,7 +135,7 @@ Los prompts se construyen con **bloques**, sin código: un texto de rol y estilo
 
 ![Colección de modelos «Fiction» con cuatro modelos de OpenRouter y Ollama y parámetros predeterminados opcionales por modelo](docs/screenshots/model-collections.png)
 
-Añade OpenRouter (con tu clave de API) o un servidor local, carga su lista de modelos y luego reúne tus modelos favoritos en **colecciones de modelos** para que el selector de modelos siga siendo corto. Cada modelo puede llevar parámetros predeterminados: los habituales (temperature, top_p, max_tokens…) como campos y cualquier otro como filas libres de nombre/valor. Las colecciones se pueden importar desde Novelcrafter y exportar a Novelcrafter.
+Añade OpenRouter (con tu clave de API) o un servidor local, carga su lista de modelos y luego reúne tus modelos favoritos en **colecciones de modelos** para que el selector de modelos siga siendo corto. Cada modelo puede llevar parámetros predeterminados: los habituales (temperature, top_p, max_tokens…) como campos y cualquier otro como filas libres de nombre/valor. El *factor de número de palabras* (`words_factor`) sirve para modelos que calculan mal la longitud: con 0,5, si eliges 300 palabras, el prompt dice 150. Novelmaker no lo envía al proveedor; el límite y la estimación de costes siguen usando tu número. Las colecciones se pueden importar desde Novelcrafter y exportar a Novelcrafter.
 
 ### Importar y exportar
 

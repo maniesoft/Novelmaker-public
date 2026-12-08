@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import {
   WORDS_OPTION_NAMES,
   LENGTH_OPTION_NAMES,
+  LOCAL_MODEL_PARAMS,
   estimateMessagesTokens,
   estimateTokens,
   t,
@@ -42,6 +43,8 @@ export function buildParams(
   opts?: { lengthNames?: string[] },
 ): GenerationParams {
   const params: Record<string, unknown> = { ...collectionParams(db, model.providerId, model.modelId), ...(override ?? {}) };
+  // wertet Novelmaker selbst aus (prepareRender), nicht der Anbieter
+  for (const k of LOCAL_MODEL_PARAMS) delete params[k];
   const settings = getAppSettings(db);
   let outputLimit: number | null = null;
   if (prep && params.max_tokens == null) {

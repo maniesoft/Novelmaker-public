@@ -26,7 +26,26 @@ export const MODEL_PARAMS: ModelParamDef[] = [
     min: 1,
     integer: true,
   },
+  {
+    key: 'words_factor',
+    label: N_('Word count factor'),
+    hint: N_(
+      'Novelmaker only, not sent to the model: multiplies the word count in the prompt (“Words”, “Length”). 0.5 if the model writes twice as much as asked. Limit and cost estimate keep your number.',
+    ),
+    min: 0.1,
+    max: 5,
+  },
 ];
+
+/** Parameter, die Novelmaker selbst auswertet und nicht an den Anbieter schickt */
+export const WORDS_FACTOR_PARAM = 'words_factor';
+export const LOCAL_MODEL_PARAMS = [WORDS_FACTOR_PARAM];
+
+/** Faktor für die Wortzahl im Prompt; 1, wenn keiner (gültig) gesetzt ist. */
+export function wordsFactor(params: Record<string, unknown> | undefined): number {
+  const v = Number(params?.[WORDS_FACTOR_PARAM]);
+  return Number.isFinite(v) && v > 0 ? v : 1;
+}
 
 /** Eingaben im Formular, so wie getippt */
 export interface ParamDraft {

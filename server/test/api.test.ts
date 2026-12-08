@@ -573,6 +573,41 @@ describe('API', () => {
     await api('DELETE', `/api/providers/${local.id}`);
   });
 
+  it('Wortzahl-Faktor des Modells ändert nur die Zahl im Prompt, nicht Grenze und Schätzung', async () => {
+    const providers = await api('GET', '/api/providers');
+    const prov = providers.find((p: any) => p.name === 'Mock');
+    const model = { providerId: prov.id, modelId: 'test/model' };
+    const coll = await api('POST', '/api/collections', { name: 'Faktor', models: [{ ...model, name: 'Test', params: { words_factor: 0.5, temperature: 0.7 } }] });
+    const prompts: Prompt[] = await api('GET', '/api/prompts');
+    const beat = prompts.find((p) => p.builtinKey === 'beat')!;
+    const req = { kind: 'beat', promptId: beat.id, model, novelId, sceneId: outline.acts[0].chapters[0].scenes[0].id, message: 'Weiter', textBefore: '', inputs: { Wörter: '300' } };
+    const task = (messages: { content: string }[]) => messages[messages.length - 1].content;
+
+    const preview = await api('POST', '/api/preview', req);
+    expect(task(preview.messages)).toMatch(/\b150 (words|Wörter)\b/);
+    expect(task(preview.messages)).not.toMatch(/\b300 (words|Wörter)\b/);
+    expect(preview.warnings.some((w: any) => w.level === 'info' && w.message.includes('150') && w.message.includes('300'))).toBe(true);
+    // geht nicht an den Anbieter; die anderen Parameter schon
+    expect(preview.params.words_factor).toBeUndefined();
+    expect(preview.params.temperature).toBe(0.7);
+    // Grenze und Schätzung nach der Zahl des Nutzers: 300 × 2 + 300
+    expect(preview.estimate.words).toBe(300);
+    expect(preview.params.max_tokens).toBeGreaterThanOrEqual(900);
+
+    const res = await app.inject({ method: 'POST', url: '/api/generate', payload: req });
+    expect(sseEvents(res.body).some((e) => e.event === 'done')).toBe(true);
+    expect(lastLlmBody.words_factor).toBeUndefined();
+    expect(lastLlmBody.temperature).toBe(0.7);
+    expect(task(lastLlmBody.messages)).toMatch(/\b150 (words|Wörter)\b/);
+
+    // im Aufruf überschrieben
+    const plain = await api('POST', '/api/preview', { ...req, params: { words_factor: 1 } });
+    expect(task(plain.messages)).toMatch(/\b300 (words|Wörter)\b/);
+    expect(plain.warnings.filter((w: any) => w.level === 'info' && w.message.includes('150'))).toEqual([]);
+
+    await api('DELETE', `/api/collections/${coll.id}`);
+  });
+
   it('Chat: Nachricht senden, Antwort speichern, neu erzeugen', async () => {
     const providers = await api('GET', '/api/providers');
     const prov = providers.find((p: any) => p.name === 'Mock');

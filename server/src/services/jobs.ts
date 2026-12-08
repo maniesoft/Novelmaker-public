@@ -79,6 +79,7 @@ function renderTask(db: DB, o: SummaryJobOptions, task: Task) {
   return prepareRender(db, {
     kind: 'summary',
     promptId,
+    model: o.model,
     novelId: o.novelId,
     sceneId: task.kind === 'scene' ? task.id : null,
     chapterId: task.kind === 'chapter' ? task.id : null,

@@ -135,7 +135,7 @@ Prompts entstehen aus **Bausteinen**, ohne Code: ein Text für Rolle und Stil, K
 
 ![Modellsammlung „Fiction“ mit vier Modellen von OpenRouter und Ollama und optionalen Standard-Parametern pro Modell](docs/screenshots/model-collections.png)
 
-OpenRouter (mit deinem API-Key) oder einen lokalen Server hinzufügen, die Modellliste laden und dann die Lieblingsmodelle in **Modellsammlungen** zusammenstellen, damit die Modellauswahl kurz bleibt. Jedes Modell kann Standard-Parameter haben: die üblichen (temperature, top_p, max_tokens …) als Felder, alles andere als freie Zeilen Name/Wert. Sammlungen lassen sich aus Novelcrafter importieren und dorthin exportieren.
+OpenRouter (mit deinem API-Key) oder einen lokalen Server hinzufügen, die Modellliste laden und dann die Lieblingsmodelle in **Modellsammlungen** zusammenstellen, damit die Modellauswahl kurz bleibt. Jedes Modell kann Standard-Parameter haben: die üblichen (temperature, top_p, max_tokens …) als Felder, alles andere als freie Zeilen Name/Wert. Der *Wortzahl-Faktor* (`words_factor`) hilft bei Modellen, die sich bei der Länge verschätzen: Bei 0,5 steht im Prompt 150, wenn du 300 Wörter wählst. Novelmaker schickt ihn nicht an den Anbieter; Grenze und Kostenschätzung bleiben bei deiner Zahl. Sammlungen lassen sich aus Novelcrafter importieren und dorthin exportieren.
 
 ### Import und Export
 

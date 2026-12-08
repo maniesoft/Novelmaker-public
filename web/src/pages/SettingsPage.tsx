@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronRight, ClipboardCopy, Download, FileInput, FolderCog, FolderOpen, Plus, RefreshCw, Save, Search, Star, Trash2, X } from 'lucide-react';
 import {
@@ -270,6 +270,11 @@ function CollectionEditor({ c, isDefault }: { c: ModelCollection; isDefault: boo
   const dirty = name !== c.name || JSON.stringify(models) !== saved || hasErrors;
   const all = useMemo(() => (providers ?? []).flatMap((p) => p.models.map((m) => ({ ...m, providerId: p.id, provider: p.name }))), [providers]);
   const found = q.trim() ? all.filter((m) => m.id.toLowerCase().includes(q.toLowerCase()) || (m.name ?? '').toLowerCase().includes(q.toLowerCase())).slice(0, 30) : [];
+  const resultsRef = useRef<HTMLDivElement>(null);
+  // Die Treffer klappen unter dem Suchfeld am Seitenende auf: Seite mitscrollen, damit alle erreichbar sind
+  useEffect(() => {
+    if (found.length) resultsRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [found.length]);
   const providerName = (id: string) => providers?.find((p) => p.id === id)?.name ?? '?';
   const known = (m: CollectionModel) => !providers || providers.find((p) => p.id === m.providerId)?.models.some((x) => x.id === m.modelId) !== false;
   const toggle = (uid: number, show?: boolean) =>
@@ -389,7 +394,7 @@ function CollectionEditor({ c, isDefault }: { c: ModelCollection; isDefault: boo
         <Search className="absolute top-2.5 left-2.5 size-3.5 text-stone-400" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Add model — search all loaded model lists…')} className="pl-7" />
         {found.length > 0 && (
-          <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-stone-200 bg-white shadow-lg dark:border-stone-700 dark:bg-stone-900">
+          <div ref={resultsRef} className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-stone-200 bg-white shadow-lg dark:border-stone-700 dark:bg-stone-900">
             {found.map((m) => (
               <button key={m.providerId + m.id} type="button" onClick={() => add(m)} className="block w-full px-3 py-1.5 text-left text-sm hover:bg-stone-100 dark:hover:bg-stone-800">
                 {m.name ?? m.id} <span className="text-xs text-stone-500">· {m.provider} · {m.id}</span>

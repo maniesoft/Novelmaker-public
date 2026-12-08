@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftToParams, formatParamValue, paramsToDraft, parseParamValue, summarizeParams } from '../src/modelParams';
+import { draftToParams, formatParamValue, paramsToDraft, parseParamValue, summarizeParams, wordsFactor } from '../src/modelParams';
 
 const draft = (fields: Record<string, string>, extra: [string, string][] = []) => ({ fields, extra: extra.map(([key, value]) => ({ key, value })) });
 
@@ -66,6 +66,15 @@ describe('Modell-Parameter', () => {
       { key: 'seed', value: '1' },
     ]);
     expect(draftToParams(d)).toEqual({ params, errors: [] });
+  });
+
+  it('Wortzahl-Faktor: Feld mit Bereich, ungültig oder fehlend = 1', () => {
+    expect(draftToParams(draft({ words_factor: '0,5' })).params).toEqual({ words_factor: 0.5 });
+    expect(draftToParams(draft({ words_factor: '0' })).errors.map((e) => e.field)).toEqual(['words_factor']);
+    expect(wordsFactor({ words_factor: 0.5 })).toBe(0.5);
+    expect(wordsFactor({ words_factor: 'kaputt' })).toBe(1);
+    expect(wordsFactor({ words_factor: -1 })).toBe(1);
+    expect(wordsFactor(undefined)).toBe(1);
   });
 
   it('Kurzfassung', () => {

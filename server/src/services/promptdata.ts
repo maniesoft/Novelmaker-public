@@ -3,7 +3,11 @@ import {
   defaultInputValue,
   effectiveCodex,
   getLang,
+  LENGTH_OPTION_NAMES,
   t,
+  WORDS_OPTION_NAMES,
+  wordsFactor,
+  type ModelRef,
   type Lang,
   EDITOR_TYPES,
   REFERENCE_INPUT_KINDS,
@@ -21,6 +25,7 @@ import {
 } from '@novelmaker/shared';
 import { HttpError, parseJson, type DB } from '../db';
 import { listCodexForNovel, listSnippets } from '../repo/codex';
+import { collectionParams } from '../repo/llm';
 import { getNovel, getSeries } from '../repo/novels';
 import { getPrompt, listComponents } from '../repo/prompts';
 
@@ -149,10 +154,49 @@ export function inputNumber(prompt: RenderablePrompt, components: PromptComponen
   return Number.isFinite(n) ? n : null;
 }
 
+/** Wortzahl-Faktor des Modells (Modellsammlung, vom Aufruf überschreibbar); 1 ohne Modell. */
+function modelWordsFactor(db: DB, model: ModelRef | undefined, override: Record<string, unknown> | undefined): number {
+  if (!model?.providerId || !model.modelId) return wordsFactor(override);
+  return wordsFactor({ ...collectionParams(db, model.providerId, model.modelId), ...(override ?? {}) });
+}
+
+/**
+ * Wortzahl-Eingaben („Wörter“, „Länge“) für den Prompt-Text mit dem Faktor des Modells umrechnen.
+ * Nur reine Zahlen; Text wie „300–400“ bleibt unverändert.
+ */
+function scaleWordInputs(
+  prompt: RenderablePrompt,
+  components: PromptComponentData[],
+  inputs: InputValues,
+  factor: number,
+): { inputs: InputValues; changes: { name: string; from: number; to: number }[] } {
+  const names = new Set([...WORDS_OPTION_NAMES, ...LENGTH_OPTION_NAMES].map((n) => n.toLowerCase()));
+  const out: InputValues = { ...inputs };
+  const changes: { name: string; from: number; to: number }[] = [];
+  const done = new Set<string>();
+  const scale = (name: string, raw: unknown) => {
+    const key = name.trim().toLowerCase();
+    if (done.has(key)) return;
+    done.add(key);
+    if (typeof raw !== 'string' || !/^\s*\d+\s*$/.test(raw)) return;
+    const from = parseInt(raw, 10);
+    const to = Math.max(1, Math.round(from * factor));
+    if (to === from) return;
+    // gleicher Name in anderer Schreibweise (z. B. leer) würde sonst zuerst gefunden
+    for (const k of Object.keys(out)) if (k.trim().toLowerCase() === key) delete out[k];
+    out[name] = String(to);
+    changes.push({ name, from, to });
+  };
+  for (const [k, v] of Object.entries(inputs)) if (names.has(k.trim().toLowerCase()) && typeof v === 'string' && v.trim()) scale(k, v);
+  for (const def of collectPromptInputs(prompt, components)) if (names.has(def.name.trim().toLowerCase())) scale(def.name, defaultInputValue(def));
+  return { inputs: out, changes };
+}
+
 export interface Prepared {
   prompt: RenderablePrompt & { id: string | null; name: string; lang: Lang };
   result: RenderResult;
   components: PromptComponentData[];
+  /** Eingaben, wie der Nutzer sie gewählt hat (ohne Wortzahl-Faktor) – Grundlage für Grenze und Schätzung */
   inputs: InputValues;
 }
 
@@ -162,6 +206,8 @@ export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: strin
   let inputs = req.inputs ?? {};
   const ctx = applyContext(prompt, components, inputs, req.context);
   inputs = ctx.inputs;
+  const factor = modelWordsFactor(db, req.model, req.params);
+  const scaled = factor !== 1 ? scaleWordInputs(prompt, components, inputs, factor) : { inputs, changes: [] };
   const isEditor = req.kind === 'beat' || req.kind === 'continue' || req.kind === 'rewrite' || (req.kind === 'preview' && req.textBefore != null);
   const data = buildPromptData(
     db,
@@ -175,7 +221,7 @@ export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: strin
       beatsAfter: isEditor && Array.isArray(req.beatsAfter) ? req.beatsAfter : [],
       selection: req.selection,
       sceneText: req.sceneText,
-      inputs,
+      inputs: scaled.inputs,
       pinnedCodexIds: req.pinnedCodexIds,
       chat: req.chatHistory || req.kind === 'chat' ? { history: req.chatHistory ?? [], message: req.message ?? '' } : undefined,
     },
@@ -192,6 +238,11 @@ export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: strin
     result.warnings.push({
       level: 'warning',
       message: t('The prompt doesn’t accept selected context (the “Choose context when running” block is off) — the selected context will be ignored.'),
+    });
+  for (const c of scaled.changes)
+    result.warnings.push({
+      level: 'info',
+      message: t('“{name}”: {to} instead of {from} in the prompt (word count factor {factor} of this model).', { ...c, factor }),
     });
   return { prompt, result, components, inputs };
 }
