@@ -135,7 +135,7 @@ Los prompts se construyen con **bloques**, sin código: un texto de rol y estilo
 
 ![Colección de modelos «Fiction» con cuatro modelos de OpenRouter y Ollama y parámetros predeterminados opcionales por modelo](docs/screenshots/model-collections.png)
 
-Añade OpenRouter (con tu clave de API) o un servidor local, carga su lista de modelos y luego reúne tus modelos favoritos en **colecciones de modelos** para que el selector de modelos siga siendo corto. Cada modelo puede llevar parámetros predeterminados (p. ej., `{"temperature": 0.9}`). Las colecciones se pueden importar desde Novelcrafter y exportar a Novelcrafter.
+Añade OpenRouter (con tu clave de API) o un servidor local, carga su lista de modelos y luego reúne tus modelos favoritos en **colecciones de modelos** para que el selector de modelos siga siendo corto. Cada modelo puede llevar parámetros predeterminados: los habituales (temperature, top_p, max_tokens…) como campos y cualquier otro como filas libres de nombre/valor. Las colecciones se pueden importar desde Novelcrafter y exportar a Novelcrafter.
 
 ### Importar y exportar
 

@@ -135,7 +135,7 @@ Prompts are built from **blocks**, with no code: a role and style text, context 
 
 ![Model collection "Fiction" with four models from OpenRouter and Ollama and optional default parameters per model](docs/screenshots/model-collections.png)
 
-Add OpenRouter (with your API key) or a local server, load its model list, then collect your favourite models in **model collections** so the model picker stays short. Each model can carry default parameters (e.g. `{"temperature": 0.9}`). Collections can be imported from and exported to Novelcrafter.
+Add OpenRouter (with your API key) or a local server, load its model list, then collect your favourite models in **model collections** so the model picker stays short. Each model can carry default parameters: the common ones (temperature, top_p, max_tokens, …) as fields, anything else as free name/value rows. Collections can be imported from and exported to Novelcrafter.
 
 ### Import and export
 

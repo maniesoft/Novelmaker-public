@@ -1,7 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ClipboardCopy, Download, FileInput, FolderCog, FolderOpen, Plus, RefreshCw, Save, Search, Star, Trash2, X } from 'lucide-react';
-import { formatCost, formatTokens, PROVIDER_TEMPLATES, type AppSettings, type CollectionModel, type GenerationLog, type ModelCollection, type ProviderKind } from '@novelmaker/shared';
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardCopy, Download, FileInput, FolderCog, FolderOpen, Plus, RefreshCw, Save, Search, Star, Trash2, X } from 'lucide-react';
+import {
+  draftToParams,
+  formatCost,
+  formatTokens,
+  MODEL_PARAMS,
+  paramsToDraft,
+  PROVIDER_TEMPLATES,
+  summarizeParams,
+  type AppSettings,
+  type CollectionModel,
+  type GenerationLog,
+  type ModelCollection,
+  type ModelParamDef,
+  type ParamDraft,
+  type ParamError,
+  type ProviderKind,
+} from '@novelmaker/shared';
 import { api, copyText, download } from '../lib/api';
 import { keys, patchSettings, queryClient, useCollections, useLogs, useProviders, useSettings, useSystem, type ProviderInfo, type SystemInfo } from '../lib/queries';
 import { toast, useUi } from '../lib/store';
@@ -223,52 +239,72 @@ function Collections() {
   );
 }
 
+/** Ein Modell der Sammlung im Editor; uid hält Auf-/Zuklappen beim Verschieben fest. */
+interface ModelRow {
+  uid: number;
+  model: CollectionModel;
+  draft: ParamDraft;
+}
+let rowUid = 0;
+const toRow = (model: CollectionModel): ModelRow => ({ uid: ++rowUid, model, draft: withBlankRow(paramsToDraft(model.params)) });
+
+/** Unten steht immer genau eine leere Zeile für weitere Parameter (geleerte Zeilen am Ende fallen weg). */
+function withBlankRow(d: ParamDraft): ParamDraft {
+  const blank = (r: ParamDraft['extra'][number]) => !r.key && !r.value;
+  const extra = [...d.extra];
+  while (extra.length && blank(extra[extra.length - 1])) extra.pop();
+  return { ...d, extra: [...extra, { key: '', value: '' }] };
+}
+
 function CollectionEditor({ c, isDefault }: { c: ModelCollection; isDefault: boolean }) {
   const { data: providers } = useProviders();
   const [name, setName] = useState(c.name);
-  const [models, setModels] = useState<CollectionModel[]>(c.models);
-  const [paramsText, setParamsText] = useState<string[]>(c.models.map((m) => (m.params ? JSON.stringify(m.params) : '')));
+  const [rows, setRows] = useState<ModelRow[]>(() => c.models.map(toRow));
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
   const [q, setQ] = useState('');
-  const dirty = name !== c.name || JSON.stringify(models) !== JSON.stringify(c.models);
+  const built = rows.map((r) => draftToParams(r.draft));
+  const models = rows.map((r, i) => ({ ...r.model, params: built[i].params }));
+  // gespeicherter Stand, genauso aufbereitet – sonst wäre schon eine andere Reihenfolge der Parameter eine Änderung
+  const saved = useMemo(() => JSON.stringify(c.models.map((m) => ({ ...m, params: draftToParams(paramsToDraft(m.params)).params }))), [c.models]);
+  const hasErrors = built.some((b) => b.errors.length > 0);
+  const dirty = name !== c.name || JSON.stringify(models) !== saved || hasErrors;
   const all = useMemo(() => (providers ?? []).flatMap((p) => p.models.map((m) => ({ ...m, providerId: p.id, provider: p.name }))), [providers]);
   const found = q.trim() ? all.filter((m) => m.id.toLowerCase().includes(q.toLowerCase()) || (m.name ?? '').toLowerCase().includes(q.toLowerCase())).slice(0, 30) : [];
   const providerName = (id: string) => providers?.find((p) => p.id === id)?.name ?? '?';
   const known = (m: CollectionModel) => !providers || providers.find((p) => p.id === m.providerId)?.models.some((x) => x.id === m.modelId) !== false;
+  const toggle = (uid: number, show?: boolean) =>
+    setOpen((s) => {
+      const next = new Set(s);
+      if (show ?? !s.has(uid)) next.add(uid);
+      else next.delete(uid);
+      return next;
+    });
+  const update = (uid: number, fn: (r: ModelRow) => ModelRow) => setRows((x) => x.map((r) => (r.uid === uid ? fn(r) : r)));
 
   const save = async () => {
-    for (const [i, txt] of paramsText.entries()) {
-      if (!txt.trim()) continue;
-      try {
-        JSON.parse(txt);
-      } catch {
-        return toast.error(t('Parameters for “{name}” aren’t valid JSON.', { name: models[i]?.name ?? '' }));
-      }
+    const bad = built.findIndex((b) => b.errors.length > 0);
+    if (bad >= 0) {
+      toggle(rows[bad].uid, true);
+      return toast.error(t('Please check the parameters of “{name}”.', { name: rows[bad].model.name }));
     }
-    const next = models.map((m, i) => ({ ...m, params: paramsText[i]?.trim() ? JSON.parse(paramsText[i]) : undefined }));
-    await api.patch(`/api/collections/${c.id}`, { name, models: next });
+    await api.patch(`/api/collections/${c.id}`, { name, models });
     queryClient.invalidateQueries({ queryKey: keys.collections });
     toast.success(t('Saved'));
   };
   const add = (m: { providerId: string; id: string; name?: string }) => {
-    setModels((x) => [...x, { providerId: m.providerId, modelId: m.id, name: m.name ?? m.id }]);
-    setParamsText((x) => [...x, '']);
+    setRows((x) => [...x, toRow({ providerId: m.providerId, modelId: m.id, name: m.name ?? m.id })]);
     setQ('');
   };
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
-    if (j < 0 || j >= models.length) return;
-    const swap = <T,>(arr: T[]) => {
-      const a = [...arr];
+    if (j < 0 || j >= rows.length) return;
+    setRows((x) => {
+      const a = [...x];
       [a[i], a[j]] = [a[j], a[i]];
       return a;
-    };
-    setModels(swap);
-    setParamsText(swap);
+    });
   };
-  const remove = (i: number) => {
-    setModels((x) => x.filter((_, j) => j !== i));
-    setParamsText((x) => x.filter((_, j) => j !== i));
-  };
+  const remove = (uid: number) => setRows((x) => x.filter((r) => r.uid !== uid));
   const exportClip = async () => {
     const r = await api.get<{ text: string; skipped: number }>(`/api/collections/${c.id}/export`);
     await copyText(r.text);
@@ -300,33 +336,54 @@ function CollectionEditor({ c, isDefault }: { c: ModelCollection; isDefault: boo
         <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={del} className="ml-auto" />
       </div>
       <div className="space-y-1.5">
-        {models.map((m, i) => (
-          <div key={i} className="flex items-center gap-2 rounded-md border border-stone-200 p-2 dark:border-stone-800">
-            <div className="flex flex-col">
-              <button type="button" className="text-stone-400 hover:text-stone-700" onClick={() => move(i, -1)}>
-                <ArrowUp className="size-3" />
-              </button>
-              <button type="button" className="text-stone-400 hover:text-stone-700" onClick={() => move(i, 1)}>
-                <ArrowDown className="size-3" />
-              </button>
-            </div>
-            <div className="w-56 min-w-0">
-              <Input value={m.name} onChange={(e) => setModels((x) => x.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)))} className="h-7 text-[13px]" />
-              <div className="mt-0.5 truncate font-mono text-[11px] text-stone-500" title={m.modelId}>
-                {providerName(m.providerId)} · {m.modelId} {!known(m) && <span className="text-amber-600">({t('unknown')})</span>}
+        {rows.map((r, i) => {
+          const m = r.model;
+          const { params, errors } = built[i];
+          const isOpen = open.has(r.uid);
+          const summary = summarizeParams(params);
+          return (
+            <div key={r.uid} className="rounded-md border border-stone-200 dark:border-stone-800">
+              <div className="flex items-center gap-2 p-2">
+                <div className="flex flex-col">
+                  <button type="button" className="text-stone-400 hover:text-stone-700" onClick={() => move(i, -1)}>
+                    <ArrowUp className="size-3" />
+                  </button>
+                  <button type="button" className="text-stone-400 hover:text-stone-700" onClick={() => move(i, 1)}>
+                    <ArrowDown className="size-3" />
+                  </button>
+                </div>
+                <div className="w-56 min-w-0">
+                  <Input value={m.name} onChange={(e) => update(r.uid, (x) => ({ ...x, model: { ...x.model, name: e.target.value } }))} className="h-7 text-[13px]" />
+                  <div className="mt-0.5 truncate font-mono text-[11px] text-stone-500" title={m.modelId}>
+                    {providerName(m.providerId)} · {m.modelId} {!known(m) && <span className="text-amber-600">({t('unknown')})</span>}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggle(r.uid)}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-2 text-left text-xs hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  <ChevronRight className={cn('size-3.5 shrink-0 text-stone-400 transition-transform', isOpen && 'rotate-90')} />
+                  <span className="shrink-0 font-medium text-stone-600 dark:text-stone-300">{t('Parameters')}</span>
+                  {errors.length > 0 ? (
+                    <span className="truncate text-red-600">{t('please check')}</span>
+                  ) : summary ? (
+                    <span className="truncate font-mono text-stone-500" title={summary}>
+                      {summary}
+                    </span>
+                  ) : (
+                    <span className="truncate text-stone-400">{t('Default')}</span>
+                  )}
+                </button>
+                <button type="button" className="text-stone-400 hover:text-red-600" onClick={() => remove(r.uid)}>
+                  <X className="size-4" />
+                </button>
               </div>
+              {isOpen && <ParamsPanel draft={r.draft} errors={errors} onChange={(draft) => update(r.uid, (x) => ({ ...x, draft }))} />}
             </div>
-            <Input
-              value={paramsText[i] ?? ''}
-              onChange={(e) => setParamsText((x) => x.map((y, j) => (j === i ? e.target.value : y)))}
-              placeholder={t('Parameters, e.g. {example}', { example: '{"temperature": 0.8, "max_tokens": 4000}' })}
-              className="h-7 flex-1 font-mono text-xs"
-            />
-            <button type="button" className="text-stone-400 hover:text-red-600" onClick={() => remove(i)}>
-              <X className="size-4" />
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="relative mt-3">
         <Search className="absolute top-2.5 left-2.5 size-3.5 text-stone-400" />
@@ -342,6 +399,94 @@ function CollectionEditor({ c, isDefault }: { c: ModelCollection; isDefault: boo
         )}
       </div>
       {!all.length && <p className="mt-2 text-xs text-stone-500">{t('Tip: load the model list under “AI providers” first.')}</p>}
+    </div>
+  );
+}
+
+/** Aufgeklappte Parameter eines Modells: die üblichen als Felder, darunter freie Zeilen Name / Wert. */
+function ParamsPanel({ draft, errors, onChange }: { draft: ParamDraft; errors: ParamError[]; onChange: (d: ParamDraft) => void }) {
+  const idBase = useId();
+  const message = (e: ParamError | undefined) => e && <span className="mt-0.5 block text-[11px] text-red-600">{t(e.message, e.vars)}</span>;
+  const setField = (key: string, value: string) => onChange({ ...draft, fields: { ...draft.fields, [key]: value } });
+  const setExtra = (i: number, patch: Partial<ParamDraft['extra'][number]>) =>
+    onChange(withBlankRow({ ...draft, extra: draft.extra.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+  const removeExtra = (i: number) => onChange(withBlankRow({ ...draft, extra: draft.extra.filter((_, j) => j !== i) }));
+  const range = (d: ModelParamDef) => (d.max != null ? `${d.min ?? 0} – ${d.max}` : d.min != null ? `≥ ${d.min}` : '');
+  const invalid = 'aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/20';
+  return (
+    <div className="space-y-4 border-t border-stone-200 px-3 pt-3 pb-3 sm:pl-9 dark:border-stone-800">
+      <p className="text-xs text-stone-500">{t('Leave a field empty to use the default of the model or provider. Not every provider supports every parameter.')}</p>
+      <div className="grid grid-cols-[minmax(8rem,12rem)_7rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5">
+        {MODEL_PARAMS.map((d) => {
+          const err = errors.find((e) => e.field === d.key);
+          return (
+            <Fragment key={d.key}>
+              <label htmlFor={`${idBase}-${d.key}`} className="pt-0.5 text-[13px] leading-tight">
+                {t(d.label)}
+                <span className="block font-mono text-[11px] text-stone-500">{d.key}</span>
+              </label>
+              <div>
+                <Input
+                  id={`${idBase}-${d.key}`}
+                  inputMode={d.integer ? 'numeric' : 'decimal'}
+                  value={draft.fields[d.key] ?? ''}
+                  onChange={(e) => setField(d.key, e.target.value)}
+                  placeholder={t('Default')}
+                  aria-invalid={!!err}
+                  className={cn('h-7 font-mono text-xs', invalid)}
+                />
+                {message(err)}
+              </div>
+              <p className="pt-0.5 text-xs text-stone-500">
+                {range(d) && <span className="mr-1.5 font-mono whitespace-nowrap text-stone-600 dark:text-stone-400">{range(d)}</span>}
+                {t(d.hint)}
+              </p>
+            </Fragment>
+          );
+        })}
+      </div>
+      <div>
+        <div className="mb-1 text-xs font-medium text-stone-600 dark:text-stone-400">{t('More parameters')}</div>
+        <div className="space-y-1.5">
+          {draft.extra.map((r, i) => {
+            const err = errors.find((e) => e.row === i);
+            const last = i === draft.extra.length - 1;
+            return (
+              <div key={i}>
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={r.key}
+                    onChange={(e) => setExtra(i, { key: e.target.value })}
+                    placeholder={t('Name')}
+                    aria-invalid={err?.message === 'Name missing' || err?.message === 'Set twice'}
+                    className={cn('h-7 w-48 font-mono text-xs', invalid)}
+                  />
+                  <Input
+                    value={r.value}
+                    onChange={(e) => setExtra(i, { value: e.target.value })}
+                    placeholder={t('Value')}
+                    aria-invalid={err?.message === 'Not valid JSON'}
+                    className={cn('h-7 flex-1 font-mono text-xs', invalid)}
+                  />
+                  <button type="button" title={t('Remove')} className={cn('text-stone-400 hover:text-red-600', last && 'invisible')} onClick={() => removeExtra(i)}>
+                    <X className="size-4" />
+                  </button>
+                </div>
+                {message(err)}
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-1.5 text-xs text-stone-500">
+          {tr('For parameters not listed above. Value as a number, <code>true</code>/<code>false</code>, text or JSON, e.g. {example}.', {
+            example: (
+              <>
+                <code>seed</code> = <code>42</code>, <code>reasoning</code> = <code>{'{"effort": "high"}'}</code>
+              </>
+            ),
+          })}
+        </p>
+      </div>
     </div>
   );
 }
