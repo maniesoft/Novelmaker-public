@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch** · [Español](README.es.md) · [Українська](README.uk.md) · [Italiano](README.it.md) · [Français](README.fr.md)
 
-Ein lokales Schreibprogramm für Romane, bei dem die KI-Hilfe direkt im Manuskript sitzt. Novelmaker läuft im Browser auf `localhost` und speichert alles in einer einzigen SQLite-Datei auf deinem Rechner. Es arbeitet mit den KI-Modellen, die du auswählst: über OpenRouter oder mit einem Modell auf dem eigenen Rechner (Ollama, LM Studio, KoboldCpp, …).
+Ein lokales Schreibprogramm für Romane, bei dem die KI-Hilfe direkt im Manuskript sitzt. Novelmaker läuft im Browser auf `localhost` und speichert alles in einer einzigen SQLite-Datei auf deinem Rechner. Es arbeitet mit den KI-Modellen, die du auswählst: über OpenRouter oder Venice.AI oder mit einem Modell auf dem eigenen Rechner (Ollama, LM Studio, KoboldCpp, …).
 
 ![Schreibansicht: links die Gliederung, in der Mitte die Szene mit hervorgehobenen Figuren- und Ortsnamen, eine Kodex-Karte zu „Isolde Venn“, rechts angeheftete Notizen und das Szenen-Panel](docs/screenshots/writing.png)
 
@@ -35,7 +35,7 @@ Vielen Dank und großes Kino an Novelcrafter! Ich will ihnen überhaupt keine Ko
 Novelmaker hat keinen Server im Internet, deine Daten bleiben also auf deinem Rechner (bis auf die Prompts, die du an deinen KI-Anbieter schickst). Das heißt auch:
 
 - **Um Sicherungen kümmerst du dich selbst.** Novelmaker legt zwar automatisch Sicherungskopien an, aber auf deiner eigenen Festplatte. Eine Kopie an einem anderen Ort (zweite Platte, Cloud-Ordner) ist deine Sache.
-- **API-Keys bringst du selbst mit.** Du brauchst einen eigenen Schlüssel, z. B. für OpenRouter, oder ein Modell, das auf deinem Rechner läuft.
+- **API-Keys bringst du selbst mit.** Du brauchst einen eigenen Schlüssel, z. B. für OpenRouter oder Venice.AI, oder ein Modell, das auf deinem Rechner läuft.
 
 ## Was Novelmaker ist
 
@@ -44,7 +44,7 @@ Novelmaker ist für Menschen, die lange Texte schreiben und KI-Hilfe **im Manusk
 Worauf Novelmaker aufbaut:
 
 - **Lokal und privat.** Eine Person, kein Konto, kein eigener Cloud-Dienst. Dein Text verlässt den Rechner nur als Teil der Prompts, die du an den von dir eingerichteten KI-Anbieter schickst.
-- **Freie Modellwahl.** Jede OpenAI-kompatible API funktioniert: OpenRouter (Hunderte Modelle, mit Preisen), Ollama, LM Studio, KoboldCpp oder ein eigener Server.
+- **Freie Modellwahl.** Jede OpenAI-kompatible API funktioniert: OpenRouter (Hunderte Modelle, mit Preisen), Venice.AI (mit Preisen), Ollama, LM Studio, KoboldCpp oder ein eigener Server.
 - **Nachvollziehbar.** Du siehst genau, was an die KI geht (fertiger Prompt, Kodex-Auswahl mit Begründung) und was es kostet, vor dem Klick und danach.
 - **Du bleibst Autor.** KI-Text ersetzt nie stillschweigend deinen Text. Du übernimmst ihn, legst ihn als Variante zur Seite, lässt neu generieren oder verwirfst ihn. Vor jeder Übernahme sichert Novelmaker eine Version der Szene.
 - **Mehrsprachig.** Oberfläche und mitgelieferte Prompts auf Englisch, Deutsch, Spanisch, Ukrainisch, Italienisch und Französisch. Dein Roman kann in jeder Sprache sein, die dein Modell beherrscht (siehe [Sprachen](#sprachen)).
@@ -67,7 +67,7 @@ Die Hauptansicht (Screenshot oben) besteht aus drei Teilen:
 - **Editor:** eine Szene oder das ganze Manuskript als durchgehender Text. Autosave, Wortzahl, Fokusmodus, Dark Mode. *Teilen* beginnt am Cursor eine neue Szene oder ein neues Kapitel.
 - **Seitenspalten:** das Szenen-Panel (Titel, Zusammenfassung, Perspektive, Labels, Versionen, KI-Kontext) und eine Spalte mit **Angeheftetem**: Kodex-Einträge, Snippets oder andere Szenen, die du beim Schreiben im Blick behalten willst.
 
-Kodex-Namen und Aliase sind im Text unterstrichen. Beim Drüberfahren erscheint eine Karte, *Strg+Klick* öffnet den Eintrag direkt über dem Text. Jede Szene kann eine eigene **Perspektive** haben (POV-Figur und Erzählperspektive); standardmäßig gilt die des Romans. **Versteckte Notizen** bleiben für dich im Text stehen, gehören aber nicht zum Manuskript und gehen nie an die KI.
+Kodex-Namen und Aliase sind im Text unterstrichen. Beim Drüberfahren erscheint eine Karte, *Strg+Klick* öffnet den Eintrag direkt über dem Text. Jede Szene kann eine eigene **Perspektive** haben (POV-Figur und Erzählperspektive); standardmäßig gilt die des Romans. **Versteckte Notizen** bleiben für dich im Text stehen, gehören aber nicht zum Manuskript und gehen nie an die KI. Auch eine ganze Szene lässt sich **vor der KI verbergen** (Szenen-Panel oder Rechtsklick in der Gliederung): Sie bleibt im Manuskript und im Export, fehlt aber in der „bisherigen Handlung“, im Ende der vorigen Szene, in Kapiteltexten und in der Kontextauswahl.
 
 ### Beats und Varianten
 
@@ -107,6 +107,10 @@ Figuren, Orte, Objekte, Lore, Subplots, Bände und Sonstiges. Jeder Eintrag hat 
 - **Immer:** z. B. ein Stilguide oder die Regeln der Welt.
 - **Nie:** nur wenn ein Prompt ihn ausdrücklich anfordert, z. B. eine Liste verbotener Wörter.
 
+Zwei Optionen in den Romaneinstellungen erweitern die Auswahl: Erwähnungen in der **vorherigen Szene** zählen mit, und bei **rekursiver** Einbindung kommen auch Einträge mit, die in einem eingebundenen Eintrag erwähnt werden (eine Ebene tief).
+
+Enthalten ein Band und seine Serie denselben Eintrag mit gleichem Inhalt (z. B. nach dem Import eines Bandes in eine Serie), bietet die Kodex-Seite an, die doppelten Einträge **zusammenzuführen**: Die Band-Kopie wird gelöscht, und alles, was auf sie verwiesen hat (POV-Figur, Angeheftetes, Beziehungen, Chat-Kontext), verweist danach auf den Serien-Eintrag. Vorher wird eine Sicherung angelegt.
+
 ### Kodex-Änderungen im Verlauf
 
 Figuren, Orte und Nebenhandlungen ändern sich im Lauf der Geschichte: In Kapitel 3 erwacht Magie, in Kapitel 20 gibt es einen neuen Rang, in Kapitel 50 ist das Schwert verloren. Mit `/` → **Kodex-Änderung** steht so etwas als Block direkt im Text, an der Stelle, an der es passiert. Ab dort gilt es, vorher nicht: Schreibst oder überarbeitest du Kapitel 2, bekommt die KI den Stand von Kapitel 2.
@@ -115,7 +119,7 @@ Figuren, Orte und Nebenhandlungen ändern sich im Lauf der Geschichte: In Kapite
 - **Was sich ändert:** Beschreibung, ein eigenes Feld (auch ein neues), Aliase oder die Einbindung; jeweils hinzufügen, ersetzen oder entfernen. Mit **Listenfeldern** (Romaneinstellungen, für LitRPG: Inventar, Fähigkeiten, Titel) lassen sich einzelne Elemente hinzufügen oder entfernen.
 - **Sehen, was gilt:** „Stand danach“ im Block, „Änderungen im Verlauf“ und „Stand bei …“ im Kodex-Eintrag, die Karte beim Drüberfahren (Stand an genau dieser Stelle) und die Zahl der eingeflossenen Änderungen im Reiter **KI**.
 - **Serien:** Änderungen aus früheren Bänden gelten in späteren weiter. Eine Band-Fassung ist der neue Ausgangsstand; sie lässt sich aus dem Stand zu Beginn des Bandes anlegen.
-- **Rückblenden und Chat:** Eine Szene kann den Kodex-Stand einer früheren Szene bekommen (Szenen-Panel → Kodex-Stand), ein Chat den Stand nach einer bestimmten Szene.
+- **Rückblenden und Chat:** Eine Szene kann den Kodex-Stand einer früheren Szene bekommen (Szenen-Panel → Kodex-Stand). Im Chat richtet sich der Kodex-Stand nach dem angehängten Kontext (nach der letzten angehängten Szene, beim ganzen Roman das Ende); du kannst auch eine Szene oder das Romanende wählen. Das Menü erscheint nur, wenn der Roman Kodex-Änderungen im Text hat.
 - **KI-Hilfe:** Im Szenen-Panel (Reiter *Kodex*) schlägt die KI vor, was sich in der Szene für die Einträge geändert hat. Übernommen wird nur, was du bestätigst. **Mit KI verdichten** fasst eine lang gewordene Beschreibung zu einem knappen Text zusammen (als Ersetzen-Änderung ab dieser Stelle).
 - **Nebenhandlungen** zeigt der Plan im Verlauf: in welchen Kapiteln sie weitergehen und wo sie am Ende stehen.
 
@@ -129,7 +133,7 @@ Der Reiter **KI** im Szenen-Panel zeigt, welche Kodex-Einträge ein Beat bekäme
 
 ![Plan-Ansicht: Kapitel als Karten mit bearbeitbaren Szenen-Zusammenfassungen und den in jeder Szene erwähnten Kodex-Einträgen](docs/screenshots/plan.png)
 
-Der Plan zeigt Kapitel und Szenen als Karten mit bearbeitbaren Zusammenfassungen. Sie bilden die „bisherige Handlung“, die Beat-Prompts mitbekommen. **Zusammenfassungen erzeugen** läuft als Hintergrund-Job mit Kostenschätzung und Fortschritt: Szenen → Kapitel → Band. Eine Band-Zusammenfassung wird zum Kodex-Eintrag auf Serienebene, so „weiß“ der nächste Band, was vorher geschah.
+Der Plan zeigt Kapitel und Szenen als Karten mit bearbeitbaren Zusammenfassungen. Die Gliederung lässt sich direkt dort aufbauen: Akte, Kapitel und Szenen hinzufügen, hinter anderen einfügen, umbenennen oder löschen. Bei einer neuen Karte steht der Cursor gleich in ihrer Zusammenfassung, so lässt sich ein Buch planen, bevor ein Wort davon geschrieben ist. Die Zusammenfassungen bilden die „bisherige Handlung“, die Beat-Prompts mitbekommen. **Zusammenfassungen erzeugen** läuft als Hintergrund-Job mit Kostenschätzung und Fortschritt: Szenen → Kapitel → Band. Eine Band-Zusammenfassung wird zum Kodex-Eintrag auf Serienebene, so „weiß“ der nächste Band, was vorher geschah. Für eine einzelne Szene gibt es **Mit KI zusammenfassen** im Szenen-Panel.
 
 ### Chat
 
@@ -147,13 +151,13 @@ Prompts entstehen aus **Bausteinen**, ohne Code: ein Text für Rolle und Stil, K
 
 ![Modellsammlung „Fiction“ mit vier Modellen von OpenRouter und Ollama und optionalen Standard-Parametern pro Modell](docs/screenshots/model-collections.png)
 
-OpenRouter (mit deinem API-Key) oder einen lokalen Server hinzufügen, die Modellliste laden und dann die Lieblingsmodelle in **Modellsammlungen** zusammenstellen, damit die Modellauswahl kurz bleibt. Jedes Modell kann Standard-Parameter haben: die üblichen (temperature, top_p, max_tokens …) als Felder, alles andere als freie Zeilen Name/Wert. Der *Wortzahl-Faktor* (`words_factor`) hilft bei Modellen, die sich bei der Länge verschätzen: Bei 0,5 steht im Prompt 150, wenn du 300 Wörter wählst. Novelmaker schickt ihn nicht an den Anbieter; Grenze und Kostenschätzung bleiben bei deiner Zahl. Sammlungen lassen sich aus Novelcrafter importieren und dorthin exportieren.
+OpenRouter oder Venice.AI (mit deinem API-Key) oder einen lokalen Server hinzufügen, die Modellliste laden (bei OpenRouter und Venice.AI mit Preisen und Kontextlänge) und dann die Lieblingsmodelle in **Modellsammlungen** zusammenstellen, damit die Modellauswahl kurz bleibt. Jedes Modell kann Standard-Parameter haben: die üblichen (temperature, top_p, max_tokens …) als Felder, alles andere als freie Zeilen Name/Wert. Der *Wortzahl-Faktor* (`words_factor`) hilft bei Modellen, die sich bei der Länge verschätzen: Bei 0,5 steht im Prompt 150, wenn du 300 Wörter wählst. Novelmaker schickt ihn nicht an den Anbieter; Grenze und Kostenschätzung bleiben bei deiner Zahl. Sammlungen lassen sich aus Novelcrafter importieren und dorthin exportieren.
 
 ### Import und Export
 
 <img src="docs/screenshots/import.png" alt="Import-Dialog für eine Zip-Datei: Titel, Ziel-Serie, gefundene Kapitel und Szenen, zu importierende Kodex-Einträge und Snippets" width="480">
 
-Importieren lassen sich Word, Markdown, Text oder ein Zip mit Manuskript, Kodex-Ordner und Snippets, auch komplette Novelcrafter-Exporte (siehe [Romane importieren](#romane-importieren)). Der Dialog zeigt vorher, was gefunden wurde, und das Buch kann als nächster Band in eine bestehende Serie gehen. Exportieren lässt sich der ganze Roman oder ein einzelner Akt, ein Kapitel oder eine Szene: als Word (.docx) oder Markdown, oder als formatierter Text in die Zwischenablage (Überschriften und Kursiv bleiben beim Einfügen in Word erhalten). Prompts und Modellsammlungen lassen sich mit Novelcrafter austauschen.
+Importieren lassen sich Word, Markdown, Text oder ein Zip mit Manuskript, Kodex-Ordner und Snippets, auch komplette Novelcrafter-Exporte (siehe [Romane importieren](#romane-importieren)). Der Dialog zeigt vorher, was gefunden wurde, und das Buch kann als nächster Band in eine bestehende Serie gehen. Exportieren lässt sich der ganze Roman als Word (.docx) oder Markdown und ein einzelner Akt, ein Kapitel oder eine Szene als Word; alles davon lässt sich auch als formatierter Text in die Zwischenablage kopieren (Überschriften und Kursiv bleiben beim Einfügen in Word erhalten). Szenen sind durch „* * *“ getrennt; mit *Szenen als Überschriften* (Menü der Gliederung) bekommt stattdessen jede Szene eine eigene Überschrift. Prompts und Modellsammlungen lassen sich mit Novelcrafter austauschen.
 
 ### Dark Mode und Fokusmodus
 
@@ -203,7 +207,7 @@ npm start          # Server + Oberfläche auf http://localhost:3000
 ### Erste Schritte
 
 1. **Einstellungen → Allgemein:** Sprache der Oberfläche wählen. Beim ersten Start ist Englisch eingestellt.
-2. **Einstellungen → KI-Anbieter:** OpenRouter (API-Key eintragen) und/oder einen lokalen Server hinzufügen, dann *Modelle laden / testen*.
+2. **Einstellungen → KI-Anbieter:** OpenRouter oder Venice.AI (API-Key eintragen) und/oder einen lokalen Server hinzufügen, dann *Modelle laden / testen*.
 3. **Einstellungen → Modellsammlungen:** die Modelle sammeln, die du nutzen willst, und eine Sammlung als Standard markieren.
 4. **Bibliothek → Neuer Roman** oder ein vorhandenes Manuskript **importieren**.
 5. **Roman** (in der Leiste des Romans): Sprache, Zeitform, Perspektive und POV-Figur setzen. *Zusätzliche Anweisungen an die KI* gehen in jeden Beat- und Chat-Prompt.
@@ -222,14 +226,14 @@ Browser (http://localhost:3000)
 Node.js-Server (Fastify)
   ├─ SQLite-Datenbank: eine Datei mit allem
   ├─ Prompt-Engine und Kodex-Erkennung (derselbe Code wie im Browser)
-  └─ LLM-Client ──▶ OpenRouter · Ollama · LM Studio · KoboldCpp · jede OpenAI-kompatible API
+  └─ LLM-Client ──▶ OpenRouter · Venice.AI · Ollama · LM Studio · KoboldCpp · jede OpenAI-kompatible API
 ```
 
 Den Server braucht es aus zwei Gründen: Browser erreichen lokale KI-Server oft nicht direkt (CORS), und eine einzelne Datenbankdatei lässt sich leichter sichern und umziehen als Browser-Speicher. Das Paket `shared/` (Prompt-Engine, Kodex-Erkennung, Typen) läuft im Browser und auf dem Server. Dadurch verhalten sich Live-Vorschau und Namens-Hervorhebung genau wie die echte Generierung.
 
 ### Wie ein Roman gespeichert wird
 
-- **Serie → Roman (Band) → Akt → Kapitel → Szene.** Intern gibt es immer alle Ebenen. Die Oberfläche blendet die Akt-Ebene aus, wenn es nur einen Akt gibt, und die Szenen-Ebene, wenn ein Kapitel nur eine Szene hat.
+- **Serie → Roman (Band) → Akt → Kapitel → Szene.** Intern gibt es immer alle Ebenen. Die Oberfläche blendet die Akt-Ebene aus, wenn es nur einen Akt gibt, und die Szenen-Ebene, wenn ein Kapitel nur eine Szene hat. Unter **Roman → Gliederung** lässt sich stattdessen jede Ebene dauerhaft ein- oder ausblenden.
 - **Szenentext** wird als strukturiertes Dokument (ProseMirror-JSON) gespeichert, dazu eine Klartext-Kopie. Beats, versteckte Notizen und Rahmen sind Blöcke im selben Dokument, gehören aber nicht zum Manuskript: Sie werden nicht gezählt, nicht exportiert und nicht als Romantext an die KI geschickt.
 - **Kodex-Einträge** liegen auf Serienebene (für alle Bände) oder Bandebene. Ein Band-Eintrag mit gleichem Namen ersetzt den Serien-Eintrag. Kodex-Änderungen sind Blöcke im Szenentext; der Stand eines Eintrags ergibt sich aus allen Änderungen vor der jeweiligen Stelle.
 - Außerdem gespeichert: Prompts (eine Fassung pro Oberflächensprache), Anbieter, Modellsammlungen, Chats, Snippets, Szenen-Versionen und das Protokoll.
@@ -238,12 +242,12 @@ Den Server braucht es aus zwei Gründen: Browser erreichen lokale KI-Server oft 
 
 1. Der Browser schickt, welcher Prompt und welches Modell gelten, deine Optionen (z. B. *Wörter: 400*, zusätzlicher Kontext) und wo du bist: Szene, Beat, Cursorposition oder Markierung.
 2. Der Server sammelt, was die Bausteine des Prompts anfordern, etwa Romandaten, Text vor und nach dem Cursor, das Ende der vorigen Szene, die Zusammenfassungen aller früheren Szenen („bisherige Handlung“) und den Kontext, den du hinzugefügt hast.
-3. **Kodex-Auswahl:** Er sucht in Szene und Beat nach Namen und Aliasen, nimmt Einträge mit *Immer*, die POV-Figur und angeheftete Einträge dazu, sortiert nach Priorität (immer > POV > angeheftet > erwähnt > Rest) und hört beim Token-Budget aus den Romaneinstellungen auf. Die Einträge haben dabei den Stand an der Cursorposition: alle Kodex-Änderungen aus früheren Szenen und die vor dem Cursor.
+3. **Kodex-Auswahl:** Er sucht in Szene und Beat nach Namen und Aliasen (wahlweise auch in der vorigen Szene), nimmt Einträge mit *Immer*, die POV-Figur und angeheftete Einträge dazu, wahlweise auch die darin erwähnten Einträge (rekursiv), sortiert nach Priorität (immer > POV > angeheftet > erwähnt > vorige Szene > rekursiv) und hört beim Token-Budget aus den Romaneinstellungen auf. Die Einträge haben dabei den Stand an der Cursorposition: alle Kodex-Änderungen aus früheren Szenen und die vor dem Cursor.
 4. **Rendern:** Die Bausteine des Prompts werden zu Chat-Nachrichten (System / User / Assistant) und von der Template-Engine ausgefüllt.
-5. **Streamen:** Gibt die Modellsammlung kein `max_tokens` vor, ergibt sich aus der Option *Wörter* eine Grenze für die sichtbare Antwort (Wörter × Faktor + Puffer). Die setzt Novelmaker selbst durch, das Nachdenken des Modells zählt also nicht mit; der Anbieter bekommt diese Grenze plus die Reserve fürs Nachdenken als `max_tokens`. Die Anfrage geht an den Anbieter, die Antwort kommt Token für Token in den Browser.
+5. **Streamen:** Gibt die Modellsammlung kein `max_tokens` vor, ergibt sich aus der Option *Wörter* eine Grenze für die sichtbare Antwort (Wörter × Faktor + Puffer; beides lässt sich in den Einstellungen ändern). Die setzt Novelmaker selbst durch, das Nachdenken des Modells zählt also nicht mit; der Anbieter bekommt diese Grenze plus die Reserve fürs Nachdenken als `max_tokens`. Ist die Grenze erreicht, bricht Novelmaker die Antwort ab und kürzt sie auf den letzten vollständigen Satz. Die Anfrage geht an den Anbieter, die Antwort kommt Token für Token in den Browser.
 6. **Deine Entscheidung:** übernehmen, zwischenspeichern, neu generieren oder verwerfen. Jeder Aufruf landet im Protokoll mit fertigen Nachrichten, Antwort, Tokens, Kosten und Dauer.
 
-Die **Kostenschätzung** durchläuft die Schritte 1–4, ohne das Modell aufzurufen. Eingabe-Tokens werden mit etwa 3,5 Zeichen pro Token geschätzt. Die Antwortlänge kommt aus *Wörter*, *Länge* (Zusammenfassungen) oder dem markierten Text (Umschreiben). Preise stammen aus der Modellliste des Anbieters: OpenRouter liefert sie mit, lokale Server gelten als kostenlos.
+Die **Kostenschätzung** durchläuft die Schritte 1–4, ohne das Modell aufzurufen. Eingabe-Tokens werden mit etwa 3,5 Zeichen pro Token geschätzt. Die Antwortlänge kommt aus *Wörter*, *Länge* (Zusammenfassungen) oder dem markierten Text (Umschreiben). Preise stammen aus der Modellliste des Anbieters: OpenRouter und Venice.AI liefern sie mit, lokale Server gelten als kostenlos.
 
 ### Prompts: Bausteine statt Code
 
@@ -310,7 +314,7 @@ Ausdrücke dürfen über mehrere Zeilen gehen. In `#if` ist ein Wert wahr, wenn 
 | Kapitel | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Akt | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Text | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Kodex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
+| Kodex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.other`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Snippets | `snippet.get(title)`, `snippet.text(snippet)` |
 | Komposition | `include("Komponente")`, `input("Name")`, `local("name", wert?)` |
 | Listen & Format | `without(liste, liste2)`, `join(liste, trenner?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |
@@ -334,9 +338,12 @@ Eigenschaften lassen sich verketten, z. B. `{scene.previous.summary}` oder `{pov
 | Tasten | Aktion |
 |---|---|
 | `/` am Anfang einer leeren Zeile | Befehlsmenü (Beat, Notiz, Rahmen, Weiterschreiben) |
+| `↑` `↓`, `Enter` oder `Tab`, `Esc` im Befehlsmenü | Wählen, ausführen, schließen |
 | `Strg+Umschalt+B` | Beat einfügen |
 | `Strg+Alt+N` | Versteckte Notiz einfügen |
 | `Strg+Enter` im Beat | Generieren |
+| `Strg+Enter` im Anweisungsfeld des Umschreiben-Dialogs | Generieren |
+| `Enter` / `Umschalt+Enter` im Chat | Senden / neue Zeile |
 | `Strg+Klick` auf einen hervorgehobenen Namen | Kodex-Eintrag öffnen |
 | `Strg+S` | Speichern (Romaneinstellungen, Prompt-Editor) |
 | `Strg+Z` / `Strg+Y` | Rückgängig / Wiederholen (holt auch einen gelöschten Rahmen zurück) |

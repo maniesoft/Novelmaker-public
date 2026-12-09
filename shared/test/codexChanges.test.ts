@@ -4,6 +4,7 @@ import {
   applyCodexChanges,
   changesAt,
   changesForEntry,
+  codexSceneFromContext,
   docToMarkdown,
   docToPlainText,
   extractCodexChanges,
@@ -208,5 +209,24 @@ describe('KI-Vorschläge einlesen', () => {
     expect(findQuote(paras, '"Nimm ihn", sagte sie')).toBe(1);
     expect(findQuote(paras, 'steckte ihr den Ring nicht an')).toBe(-1);
     expect(findQuote(paras, null)).toBe(-1);
+  });
+});
+
+describe('Chat: automatischer Kodex-Stand nach dem Kontext', () => {
+  const acts = [
+    { id: 'a1', chapters: [{ id: 'c1', scenes: [{ id: 's1' }, { id: 's2' }] }, { id: 'c2', scenes: [{ id: 's3' }] }] },
+    { id: 'a2', chapters: [{ id: 'c3', scenes: [{ id: 's4' }] }, { id: 'c4', scenes: [] }] },
+  ];
+  it('letzte Szene in Erzählreihenfolge, egal in welcher Reihenfolge der Kontext steht', () => {
+    expect(codexSceneFromContext(acts, [{ type: 'scene', id: 's3' }, { type: 'scene', id: 's1' }])).toBe('s3');
+    expect(codexSceneFromContext(acts, [{ type: 'chapter', id: 'c1', mode: 'summary' }])).toBe('s2');
+    expect(codexSceneFromContext(acts, [{ type: 'act', id: 'a1' }, { type: 'codex', id: 'x' }])).toBe('s3');
+  });
+  it('Ende: ganzer Roman, keine Szenen, leeres Kapitel oder kein Kontext', () => {
+    expect(codexSceneFromContext(acts, [{ type: 'scene', id: 's1' }, { type: 'fullNovel' }])).toBeNull();
+    expect(codexSceneFromContext(acts, [{ type: 'codex', id: 'x' }, { type: 'text', text: 'Notiz' }])).toBeNull();
+    expect(codexSceneFromContext(acts, [{ type: 'chapter', id: 'c4' }])).toBeNull();
+    expect(codexSceneFromContext(acts, [])).toBeNull();
+    expect(codexSceneFromContext(acts, undefined)).toBeNull();
   });
 });

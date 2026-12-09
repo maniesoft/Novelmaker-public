@@ -1,6 +1,29 @@
 // Kodex-Änderungen (Fortschreibungen): Stand eines Kodex-Eintrags an einer Stelle der Geschichte.
 // Die Änderungen stehen als Blöcke im Szenentext; gilt ab ihrer Stelle, früher nicht.
-import type { CodexChangeBlock, CodexChangeRef, CodexChangeTarget, CodexEntry, CodexField, CodexPosition, CodexTimeline } from '../types';
+import type { CodexChangeBlock, CodexChangeRef, CodexChangeTarget, CodexEntry, CodexField, CodexPosition, CodexTimeline, RefValue } from '../types';
+
+/** Chat: Kodex-Stand am Ende des Romans, auch wenn der Kontext früher endet (ohne Angabe: automatisch nach dem Kontext). */
+export const CODEX_AS_OF_END = 'end';
+
+/**
+ * Chat mit automatischem Kodex-Stand: die letzte Szene in Erzählreihenfolge, die der Kontext enthält
+ * (Szenen, Kapitel, Akte). null = Ende des Romans: ganzer Roman im Kontext, keine Szenen oder kein Kontext.
+ */
+export function codexSceneFromContext(
+  acts: { id: string; chapters: { id: string; scenes: { id: string }[] }[] }[],
+  context: RefValue[] | null | undefined,
+): string | null {
+  if (!context?.length || context.some((r) => r.type === 'fullNovel')) return null;
+  const ids = (type: RefValue['type']) => new Set(context.filter((r) => r.type === type && r.id).map((r) => r.id!));
+  const actIds = ids('act');
+  const chapterIds = ids('chapter');
+  const sceneIds = ids('scene');
+  let last: string | null = null;
+  for (const a of acts)
+    for (const c of a.chapters)
+      for (const s of c.scenes) if (actIds.has(a.id) || chapterIds.has(c.id) || sceneIds.has(s.id)) last = s.id;
+  return last;
+}
 
 /** Feld-Ziel: 'field:Rang' → 'Rang' (sonst null). */
 export function changeFieldKey(target: string): string | null {

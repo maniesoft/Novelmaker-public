@@ -2,7 +2,7 @@
 
 [English](README.md) · [Deutsch](README.de.md) · **Español** · [Українська](README.uk.md) · [Italiano](README.it.md) · [Français](README.fr.md)
 
-Una aplicación de escritura local para novelas, con la ayuda de la IA integrada en el manuscrito. Novelmaker se ejecuta en tu navegador en `localhost` y guarda todo en un único archivo SQLite en tu ordenador. Funciona con los modelos de IA que tú elijas: a través de OpenRouter o con un modelo que se ejecute en tu propio equipo (Ollama, LM Studio, KoboldCpp, …).
+Una aplicación de escritura local para novelas, con la ayuda de la IA integrada en el manuscrito. Novelmaker se ejecuta en tu navegador en `localhost` y guarda todo en un único archivo SQLite en tu ordenador. Funciona con los modelos de IA que tú elijas: a través de OpenRouter o Venice.AI, o con un modelo que se ejecute en tu propio equipo (Ollama, LM Studio, KoboldCpp, …).
 
 ![Vista de escritura: a la izquierda el esquema, en el centro la escena con nombres de personajes y lugares resaltados, una tarjeta del códice de «Isolde Venn», y a la derecha notas ancladas y el panel de la escena](docs/screenshots/writing.png)
 
@@ -35,7 +35,7 @@ Muchísimas gracias y todo mi reconocimiento a Novelcrafter. Novelmaker no prete
 Novelmaker no tiene ningún servidor en internet, así que tus datos se quedan en tu ordenador (salvo los prompts que envías a tu proveedor de IA). Eso también significa:
 
 - **Las copias de seguridad son cosa tuya.** Novelmaker hace copias de seguridad automáticamente, pero en tu propio disco. Guardar una copia en otro sitio (otro disco, una carpeta en la nube) es tarea tuya.
-- **Trae tus propias claves.** Necesitas tu propia clave de API, p. ej., para OpenRouter, o un modelo que se ejecute en tu propio equipo.
+- **Trae tus propias claves.** Necesitas tu propia clave de API, p. ej., para OpenRouter o Venice.AI, o un modelo que se ejecute en tu propio equipo.
 
 ## Qué es Novelmaker
 
@@ -44,7 +44,7 @@ Novelmaker es para quienes escriben ficción larga y quieren la ayuda de la IA *
 En qué se basa:
 
 - **Local y privado.** Un solo usuario, sin cuenta, sin servicio en la nube propio. Tu texto solo sale de tu ordenador como parte de los prompts que envías al proveedor de IA que hayas configurado.
-- **Tú eliges el modelo.** Funciona cualquier API compatible con OpenAI: OpenRouter (cientos de modelos, con precios), Ollama, LM Studio, KoboldCpp o tu propio servidor.
+- **Tú eliges el modelo.** Funciona cualquier API compatible con OpenAI: OpenRouter (cientos de modelos, con precios), Venice.AI (con precios), Ollama, LM Studio, KoboldCpp o tu propio servidor.
 - **Transparente.** Ves exactamente qué se envía a la IA (el prompt final, la selección del códice con sus motivos) y cuánto cuesta, antes de hacer clic y después.
 - **La autoría sigue siendo tuya.** El texto de la IA nunca sustituye el tuyo sin avisar. Lo aplicas, lo guardas aparte como variante, lo vuelves a generar o lo descartas. Antes de cada cambio aplicado, Novelmaker guarda una versión de la escena.
 - **Multilingüe.** Interfaz y prompts integrados en inglés, alemán, español, ucraniano, italiano y francés. Tu novela puede estar en cualquier idioma que conozca tu modelo (consulta [Idiomas](#idiomas)).
@@ -67,7 +67,7 @@ La vista principal (captura de arriba) tiene tres partes:
 - **Editor:** una escena cada vez, o todo el manuscrito como texto continuo. Guardado automático, recuento de palabras, modo concentración, modo oscuro. *Dividir* empieza una escena o un capítulo nuevos en el cursor.
 - **Columnas laterales:** el panel de la escena (título, resumen, perspectiva, etiquetas, versiones, contexto de IA) y una columna de elementos **anclados**: entradas del códice, fragmentos u otras escenas que quieres tener a la vista mientras escribes.
 
-Los nombres y alias del códice aparecen subrayados en el texto. Al pasar el ratón por encima aparece una tarjeta, y *Ctrl+clic* abre la entrada justo encima del texto. Cada escena puede tener su propia **perspectiva** (personaje POV y perspectiva narrativa); por defecto sigue la de la novela. Las **notas ocultas** se quedan en el texto para ti, pero no forman parte del manuscrito y nunca se envían a la IA.
+Los nombres y alias del códice aparecen subrayados en el texto. Al pasar el ratón por encima aparece una tarjeta, y *Ctrl+clic* abre la entrada justo encima del texto. Cada escena puede tener su propia **perspectiva** (personaje POV y perspectiva narrativa); por defecto sigue la de la novela. Las **notas ocultas** se quedan en el texto para ti, pero no forman parte del manuscrito y nunca se envían a la IA. También se puede **ocultar a la IA** una escena entera (panel de la escena o clic derecho en el esquema): sigue en el manuscrito y en la exportación, pero queda fuera de la «historia hasta ahora», del final de la escena anterior, de los textos de los capítulos y del selector de contexto.
 
 ### Beats y variantes
 
@@ -107,6 +107,10 @@ Personajes, lugares, objetos, trasfondo, subtramas, volúmenes y cualquier otra 
 - **Siempre:** p. ej., una guía de estilo o las reglas del mundo.
 - **Nunca:** solo cuando un prompt la pide expresamente, p. ej., una lista de palabras prohibidas.
 
+Dos opciones de los ajustes de la novela amplían la selección: también cuentan las menciones en la **escena anterior** y, con la inclusión **recursiva**, también entran las entradas mencionadas en una entrada incluida (un nivel de profundidad).
+
+Cuando un volumen y su serie contienen la misma entrada con idéntico contenido (p. ej., después de importar un volumen en una serie), la página del códice ofrece **fusionar** los duplicados: se elimina la copia del volumen y todo lo que apuntaba a ella (personaje POV, anclajes, relaciones, contexto del chat) pasa a apuntar a la entrada de la serie. Antes se hace una copia de seguridad.
+
 ### Cambios en el códice a lo largo de la historia
 
 Personajes, lugares y subtramas cambian a medida que avanza la historia: en el capítulo 3 despierta la magia, en el 20 llega un nuevo rango, en el 50 se pierde la espada. Con `/` → **Cambio en el códice** lo anotas como un bloque en el propio texto, donde ocurre. Vale a partir de ahí, no antes: si escribes o revisas el capítulo 2, la IA recibe el estado del capítulo 2.
@@ -115,7 +119,7 @@ Personajes, lugares y subtramas cambian a medida que avanza la historia: en el c
 - **Qué cambia:** la descripción, un campo propio (también uno nuevo), los alias o la inclusión; cada uno se puede añadir, reemplazar o quitar. Con los **campos de lista** (ajustes de la novela, para LitRPG: inventario, habilidades, títulos) se añaden o quitan elementos sueltos.
 - **Ver qué vale:** «Estado después» en el bloque, «Cambios a lo largo de la historia» y «Estado en …» en la entrada del códice, la tarjeta al pasar el ratón (estado justo en ese punto) y el número de cambios incluidos en la pestaña **IA**.
 - **Series:** los cambios de volúmenes anteriores siguen valiendo en los siguientes. Una versión del volumen es el nuevo punto de partida; se puede crear a partir del estado al comienzo del volumen.
-- **Flashbacks y chat:** una escena puede recibir el estado del códice de una escena anterior (panel de escena → Estado del códice), un chat el estado después de una escena elegida.
+- **Flashbacks y chat:** una escena puede recibir el estado del códice de una escena anterior (panel de escena → Estado del códice). En el chat, el estado del códice sigue el contexto adjunto (después de la última escena adjunta; con la novela completa, el final); también puedes elegir una escena o el final de la novela. El menú solo aparece si la novela tiene cambios del códice en su texto.
 - **Ayuda de la IA:** en el panel de la escena (pestaña *Códice*) la IA sugiere qué ha cambiado para las entradas en la escena. Solo se aplica lo que aceptas. **Condensar con IA** une una descripción que ha crecido demasiado en un texto conciso (como cambio de reemplazo a partir de ese punto).
 - **Las subtramas** aparecen en el plan a lo largo del tiempo: en qué capítulos avanzan y cómo están al final.
 
@@ -129,7 +133,7 @@ La pestaña **IA** del panel de la escena muestra qué entradas del códice incl
 
 ![Vista del plan: capítulos como tarjetas con resúmenes de escena editables y las entradas del códice que menciona cada escena](docs/screenshots/plan.png)
 
-El plan muestra capítulos y escenas como tarjetas con resúmenes editables. Los resúmenes alimentan la «historia hasta ahora» que reciben los prompts de beat. **Generar resúmenes** se ejecuta como tarea en segundo plano, con estimación de coste y progreso: escenas → capítulos → volumen. El resumen de un volumen se convierte en una entrada del códice a nivel de serie, así el siguiente libro «sabe» lo que pasó antes.
+El plan muestra capítulos y escenas como tarjetas con resúmenes editables. Puedes construir el esquema ahí mismo: añadir actos, capítulos y escenas, insertarlos detrás de otros, cambiarles el nombre o eliminarlos. Una tarjeta nueva pone el cursor directamente en su resumen, así que puedes planificar un libro antes de escribir una sola palabra. Los resúmenes alimentan la «historia hasta ahora» que reciben los prompts de beat. **Generar resúmenes** se ejecuta como tarea en segundo plano, con estimación de coste y progreso: escenas → capítulos → volumen. El resumen de un volumen se convierte en una entrada del códice a nivel de serie, así el siguiente libro «sabe» lo que pasó antes. Una sola escena se puede resumir con **Resumir con IA** en el panel de la escena.
 
 ### Chat
 
@@ -147,13 +151,13 @@ Los prompts se construyen con **bloques**, sin código: un texto de rol y estilo
 
 ![Colección de modelos «Fiction» con cuatro modelos de OpenRouter y Ollama y parámetros predeterminados opcionales por modelo](docs/screenshots/model-collections.png)
 
-Añade OpenRouter (con tu clave de API) o un servidor local, carga su lista de modelos y luego reúne tus modelos favoritos en **colecciones de modelos** para que el selector de modelos siga siendo corto. Cada modelo puede llevar parámetros predeterminados: los habituales (temperature, top_p, max_tokens…) como campos y cualquier otro como filas libres de nombre/valor. El *factor de número de palabras* (`words_factor`) sirve para modelos que calculan mal la longitud: con 0,5, si eliges 300 palabras, el prompt dice 150. Novelmaker no lo envía al proveedor; el límite y la estimación de costes siguen usando tu número. Las colecciones se pueden importar desde Novelcrafter y exportar a Novelcrafter.
+Añade OpenRouter o Venice.AI (con tu clave de API) o un servidor local, carga su lista de modelos (OpenRouter y Venice.AI incluyen precios y longitud de contexto) y luego reúne tus modelos favoritos en **colecciones de modelos** para que el selector de modelos siga siendo corto. Cada modelo puede llevar parámetros predeterminados: los habituales (temperature, top_p, max_tokens…) como campos y cualquier otro como filas libres de nombre/valor. El *factor de número de palabras* (`words_factor`) sirve para modelos que calculan mal la longitud: con 0,5, si eliges 300 palabras, el prompt dice 150. Novelmaker no lo envía al proveedor; el límite y la estimación de costes siguen usando tu número. Las colecciones se pueden importar desde Novelcrafter y exportar a Novelcrafter.
 
 ### Importar y exportar
 
 <img src="docs/screenshots/import.png" alt="Diálogo de importación de un archivo zip: título, serie de destino, número de capítulos y escenas encontrados, entradas del códice y fragmentos que se van a importar" width="480">
 
-Importa Word, Markdown, texto plano o un zip con el manuscrito, una carpeta del códice y fragmentos, incluidas exportaciones completas de Novelcrafter (consulta [Importar novelas](#importar-novelas)). El diálogo muestra lo que se ha encontrado antes de importar nada, y el libro puede unirse a una serie existente como su siguiente volumen. Exporta la novela entera o un solo acto, capítulo o escena como Word (.docx) o Markdown, o cópiala como texto con formato (los títulos y las cursivas se conservan al pegar en Word). Los prompts y las colecciones de modelos se pueden intercambiar con Novelcrafter.
+Importa Word, Markdown, texto plano o un zip con el manuscrito, una carpeta del códice y fragmentos, incluidas exportaciones completas de Novelcrafter (consulta [Importar novelas](#importar-novelas)). El diálogo muestra lo que se ha encontrado antes de importar nada, y el libro puede unirse a una serie existente como su siguiente volumen. Exporta la novela entera como Word (.docx) o Markdown y un solo acto, capítulo o escena como Word, o copia cualquiera de ellos como texto con formato (los títulos y las cursivas se conservan al pegar en Word). Las escenas se separan con «* * *»; con *Escenas como títulos* (menú del esquema), cada escena lleva en su lugar un título propio. Los prompts y las colecciones de modelos se pueden intercambiar con Novelcrafter.
 
 ### Modo oscuro y modo concentración
 
@@ -203,7 +207,7 @@ npm start          # servidor + interfaz en http://localhost:3000
 ### Primeros pasos
 
 1. **Ajustes → General:** elige el idioma de la interfaz. El inglés es el predeterminado.
-2. **Ajustes → Proveedores de IA:** añade OpenRouter (introduce tu clave de API) y/o un servidor local; luego haz clic en *Cargar / probar modelos*.
+2. **Ajustes → Proveedores de IA:** añade OpenRouter o Venice.AI (introduce tu clave de API) y/o un servidor local; luego haz clic en *Cargar / probar modelos*.
 3. **Ajustes → Colecciones de modelos:** reúne los modelos que quieres usar y marca una colección como predeterminada.
 4. **Biblioteca → Novela nueva**, o **Importar** un manuscrito existente.
 5. **Novela** (en la barra superior de la novela): configura el idioma, el tiempo verbal, la perspectiva y el personaje POV. Las *Instrucciones adicionales para la IA* se incluyen en cada prompt de beat y de chat.
@@ -222,14 +226,14 @@ Navegador (http://localhost:3000)
 Servidor Node.js (Fastify)
   ├─ base de datos SQLite: un archivo con todo
   ├─ motor de prompts y reconocimiento del códice (el mismo código que en el navegador)
-  └─ cliente LLM ──▶ OpenRouter · Ollama · LM Studio · KoboldCpp · cualquier API compatible con OpenAI
+  └─ cliente LLM ──▶ OpenRouter · Venice.AI · Ollama · LM Studio · KoboldCpp · cualquier API compatible con OpenAI
 ```
 
 El servidor hace falta por dos motivos: los navegadores a menudo no pueden acceder directamente a los servidores de IA locales (CORS), y un único archivo de base de datos es más fácil de respaldar y trasladar que el almacenamiento del navegador. El paquete `shared/` (motor de prompts, reconocimiento del códice, tipos) se ejecuta tanto en el navegador como en el servidor. Así, la vista previa en vivo y el resaltado de nombres se comportan exactamente igual que la generación real.
 
 ### Cómo se guarda una novela
 
-- **Serie → Novela (volumen) → Acto → Capítulo → Escena.** Internamente siempre existen todos los niveles. La interfaz oculta el nivel de acto cuando solo hay un acto, y el nivel de escena cuando un capítulo tiene una sola escena.
+- **Serie → Novela (volumen) → Acto → Capítulo → Escena.** Internamente siempre existen todos los niveles. La interfaz oculta el nivel de acto cuando solo hay un acto, y el nivel de escena cuando un capítulo tiene una sola escena. En lugar de eso, en **Novela → Esquema** puedes mostrar u ocultar cada nivel de forma permanente.
 - **El texto de las escenas** se guarda como documento estructurado (JSON de ProseMirror) más una copia en texto plano. Los beats, las notas ocultas y los marcos son bloques del mismo documento, pero no forman parte del manuscrito: no se cuentan, no se exportan y no se envían a la IA como texto de la historia.
 - **Las entradas del códice** están a nivel de serie (compartidas por todos los volúmenes) o a nivel de volumen. Una entrada de volumen con el mismo nombre prevalece sobre la de la serie. Los cambios en el códice son bloques en el texto de la escena; el estado de una entrada en cada punto resulta de todos los cambios anteriores.
 - También se guardan: prompts (una versión por idioma de la interfaz), proveedores, colecciones de modelos, chats, fragmentos, versiones de escenas y el registro de generaciones.
@@ -238,12 +242,12 @@ El servidor hace falta por dos motivos: los navegadores a menudo no pueden acced
 
 1. El navegador envía qué prompt y qué modelo usar, tus opciones (p. ej., *Palabras: 400*, contexto adicional) y dónde estás: escena, beat, posición del cursor o selección.
 2. El servidor reúne lo que piden los bloques del prompt, por ejemplo, los datos de la novela, el texto antes y después del cursor, el final de la escena anterior, los resúmenes de todas las escenas anteriores («historia hasta ahora») y cualquier contexto que hayas añadido.
-3. **Selección del códice:** busca nombres y alias en la escena y en el beat, añade las entradas configuradas como *siempre*, el personaje POV y las entradas ancladas, las ordena por prioridad (siempre > POV > anclado > mencionado > resto) y se detiene al llegar al presupuesto de tokens fijado en los ajustes de la novela. Las entradas tienen el estado en la posición del cursor: todos los cambios en el códice de escenas anteriores y los anteriores al cursor.
+3. **Selección del códice:** busca nombres y alias en la escena y en el beat (opcionalmente también en la escena anterior), añade las entradas configuradas como *siempre*, el personaje POV y las entradas ancladas, opcionalmente las entradas mencionadas en ellas (recursivo), las ordena por prioridad (siempre > POV > anclado > mencionado > escena anterior > recursivo) y se detiene al llegar al presupuesto de tokens fijado en los ajustes de la novela. Las entradas tienen el estado en la posición del cursor: todos los cambios en el códice de escenas anteriores y los anteriores al cursor.
 4. **Renderizado:** los bloques del prompt se compilan en mensajes de chat (system / user / assistant) y el motor de plantillas los rellena.
-5. **Streaming:** Salvo que la colección de modelos fije `max_tokens`, la opción *Palabras* define un límite para la respuesta visible (palabras × factor + margen). Novelmaker lo aplica por sí mismo, así que el razonamiento del modelo no cuenta; el proveedor recibe ese límite más la reserva para el razonamiento como `max_tokens`. La petición va al proveedor y la respuesta vuelve al navegador token a token.
+5. **Streaming:** Salvo que la colección de modelos fije `max_tokens`, la opción *Palabras* define un límite para la respuesta visible (palabras × factor + margen; ambos se pueden cambiar en Ajustes). Novelmaker lo aplica por sí mismo, así que el razonamiento del modelo no cuenta; el proveedor recibe ese límite más la reserva para el razonamiento como `max_tokens`. Cuando se alcanza el límite, Novelmaker detiene la respuesta y la recorta hasta la última frase completa. La petición va al proveedor y la respuesta vuelve al navegador token a token.
 6. **Tu decisión:** aplicar, guardar aparte, volver a generar o descartar. Cada llamada queda registrada con los mensajes finales, la respuesta, los tokens, el coste y la duración.
 
-La **estimación de coste** ejecuta los pasos 1–4 sin llamar al modelo. Los tokens de entrada se estiman a unos 3,5 caracteres por token. La longitud de la respuesta sale de *Palabras*, de *Longitud* (resúmenes) o del texto seleccionado (reescritura). Los precios vienen de la lista de modelos del proveedor: OpenRouter los proporciona y los servidores locales cuentan como gratuitos.
+La **estimación de coste** ejecuta los pasos 1–4 sin llamar al modelo. Los tokens de entrada se estiman a unos 3,5 caracteres por token. La longitud de la respuesta sale de *Palabras*, de *Longitud* (resúmenes) o del texto seleccionado (reescritura). Los precios vienen de la lista de modelos del proveedor: OpenRouter y Venice.AI los proporcionan y los servidores locales cuentan como gratuitos.
 
 ### Prompts: bloques, no código
 
@@ -310,7 +314,7 @@ Las expresiones pueden ocupar varias líneas. En `#if`, un valor es verdadero si
 | Capítulo | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Acto | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Texto | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Códice | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
+| Códice | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.other`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Fragmentos | `snippet.get(title)`, `snippet.text(snippet)` |
 | Composición | `include("Component")`, `input("Name")`, `local("name", value?)` |
 | Listas y formato | `without(list, list2)`, `join(list, separator?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |
@@ -334,9 +338,12 @@ Las propiedades se pueden encadenar, p. ej., `{scene.previous.summary}` o `{pov.
 | Teclas | Acción |
 |---|---|
 | `/` al principio de una línea vacía | Menú de comandos (beat, nota, marco, seguir escribiendo) |
+| `↑` `↓`, `Enter` o `Tab`, `Esc` en el menú de comandos | Seleccionar, ejecutar, cerrar |
 | `Ctrl+Shift+B` | Insertar beat |
 | `Ctrl+Alt+N` | Insertar nota oculta |
 | `Ctrl+Enter` en un beat | Generar |
+| `Ctrl+Enter` en el campo de instrucción del diálogo de reescritura | Generar |
+| `Enter` / `Shift+Enter` en el chat | Enviar / línea nueva |
 | `Ctrl+clic` en un nombre resaltado | Abrir la entrada del códice |
 | `Ctrl+S` | Guardar (ajustes de la novela, editor de prompts) |
 | `Ctrl+Z` / `Ctrl+Y` | Deshacer / rehacer (también recupera un marco eliminado) |

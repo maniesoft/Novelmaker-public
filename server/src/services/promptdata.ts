@@ -6,6 +6,8 @@ import {
   resolveCodexAt,
   codexHistoryAt,
   changeTargets,
+  CODEX_AS_OF_END,
+  codexSceneFromContext,
   type CodexChangeBlock,
   type CodexPosition,
   LENGTH_OPTION_NAMES,
@@ -89,12 +91,17 @@ export interface BuildDataInput {
   pinnedCodexIds?: string[];
   /** Kodex-Änderungen der aktuellen Szene vor dem Cursor; ohne = alle der Szene */
   codexChanges?: CodexChangeBlock[] | null;
-  /** Ohne Szene (Chat): Stand am Ende dieser Szene */
+  /** Ohne Szene (Chat): Stand am Ende dieser Szene bzw. CODEX_AS_OF_END; ohne = automatisch nach dem Kontext */
   codexAsOfSceneId?: string | null;
+  /** Kontextauswahl des Chats (nur für den automatischen Kodex-Stand) */
+  context?: RefValue[];
   chat?: { history: ChatMessageData[]; message: string };
 }
 
-/** Stand des Kodex: Cursor bzw. Ende der Szene, Ende des Kapitels, sonst Ende (alle Änderungen). */
+/**
+ * Stand des Kodex: Cursor bzw. Ende der Szene, Ende des Kapitels; im Chat der gewählte Stand oder
+ * automatisch nach der letzten Szene im Kontext; sonst Ende (alle Änderungen).
+ */
 function codexPosition(inp: BuildDataInput, acts: PromptActData[]): CodexPosition {
   if (inp.sceneId) {
     // vom Browser: nur das Nötige übernehmen
@@ -108,8 +115,9 @@ function codexPosition(inp: BuildDataInput, acts: PromptActData[]): CodexPositio
     const last = ch?.scenes[ch.scenes.length - 1];
     if (last) return { sceneId: last.id };
   }
-  if (inp.codexAsOfSceneId) return { sceneId: inp.codexAsOfSceneId, narrative: true };
-  return {};
+  if (inp.codexAsOfSceneId === CODEX_AS_OF_END) return {};
+  const sceneId = inp.codexAsOfSceneId || codexSceneFromContext(acts, inp.context);
+  return sceneId ? { sceneId, narrative: true } : {};
 }
 
 export function buildPromptData(db: DB, inp: BuildDataInput, components?: PromptComponentData[]): PromptData {
@@ -260,6 +268,7 @@ export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: strin
       pinnedCodexIds: req.pinnedCodexIds,
       codexChanges: Array.isArray(req.codexChanges) ? req.codexChanges : null,
       codexAsOfSceneId: typeof req.codexAsOfSceneId === 'string' ? req.codexAsOfSceneId : null,
+      context: Array.isArray(req.context) ? req.context : undefined,
       chat: req.chatHistory || req.kind === 'chat' ? { history: req.chatHistory ?? [], message: req.message ?? '' } : undefined,
     },
     components,

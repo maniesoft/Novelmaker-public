@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, Copy, ListPlus, MessagesSquare, MoreHorizontal, Plus, RotateCcw, Send, Square, StickyNote, Trash2 } from 'lucide-react';
+import { BookOpen, CircleHelp, Copy, ListPlus, MessagesSquare, MoreHorizontal, Plus, RotateCcw, Send, Square, StickyNote, Trash2 } from 'lucide-react';
 import {
   beatsFromText,
+  CODEX_AS_OF_END,
   CODEX_TYPES,
+  codexSceneFromContext,
   codexTypeLabel,
   type ChatMessage,
   type ChatThread,
@@ -34,7 +36,7 @@ import {
 import { Markdown } from '../components/Markdown';
 import { Badge, Button, cn, confirmDialog, Empty, Field, formatDate, Input, Menu, MenuItem, Modal, Select, Spinner, Textarea } from '../components/ui';
 import { api, copyText, streamSSE } from '../lib/api';
-import { invalidateNovel, keys, queryClient, useChat, useChats, useOutline, usePrompts } from '../lib/queries';
+import { invalidateNovel, keys, queryClient, useChat, useChats, useCodexTimeline, useOutline, usePrompts } from '../lib/queries';
 import { toast } from '../lib/store';
 import { chapterLabel, sceneLabel } from './OutlineTree';
 import { t, tn } from '../lib/i18n';
@@ -135,6 +137,12 @@ function ChatView({ novelId, threadId }: { novelId: string; threadId: string }) 
   // Kontext-Feld (addToContext, Mehrfachauswahl) wird über die Kontextleiste befüllt
   const contextInput = promptInputs.find((d) => d.addToContext && d.mode === 'multiple' && isReferenceInput(d));
   const formInputs = promptInputs.filter((d) => d !== contextInput);
+  // Kodex-Stand nur zeigen, wenn er etwas ausmacht: Kodex-Änderungen im Text dieses Bands und ein Prompt, der Kodex nutzt
+  const { data: timeline } = useCodexTimeline(novelId);
+  const storyChanges = !!timeline?.changes.some((c) => !c.ignored && !c.previousVolume);
+  const blocks = prompt?.blocks?.blocks;
+  const usesCodex = !blocks || !!blocks.codex?.on || !!blocks.bannedWords?.on || !!thread?.context.some((r) => r.type === 'codex');
+  const showCodexState = storyChanges && usesCodex;
 
   const save = (patch: Partial<ChatThread>) => {
     setThread((cur) => (cur ? { ...cur, ...patch } : cur));
@@ -235,21 +243,7 @@ function ChatView({ novelId, threadId }: { novelId: string; threadId: string }) 
             <PromptPicker types={['workshop-chat']} value={thread.promptId} onChange={(id) => save({ promptId: id })} />
             <ModelPicker value={thread.model} onChange={(m: ModelRef) => save({ model: m })} />
             <InputsForm inputs={formInputs} values={thread.inputs} onChange={(v: InputValues) => save({ inputs: v })} novelId={novelId} compact />
-            {outline && (
-              <Select
-                value={thread.codexAsOfSceneId ?? ''}
-                onChange={(e) => save({ codexAsOfSceneId: e.target.value || null })}
-                className="h-7 w-auto max-w-56 text-xs"
-                title={t('Which codex state the AI gets: codex changes in the text up to this point')}
-              >
-                <option value="">{t('Codex: end of the novel')}</option>
-                {sceneOptions(outline).map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {t('Codex: after {scene}', { scene: o.label })}
-                  </option>
-                ))}
-              </Select>
-            )}
+            {showCodexState && outline && <CodexStateSelect outline={outline} context={thread.context} value={thread.codexAsOfSceneId} onChange={(v) => save({ codexAsOfSceneId: v })} />}
             <span className="ml-auto flex items-center gap-2 text-xs text-stone-500">
               <EstimateChip estimate={est.estimate} withTokens onHover={est.refresh} />
               <button type="button" className="hover:underline" onClick={() => setPreview(true)}>
@@ -537,6 +531,32 @@ function BeatsDialog({ novelId, text, onClose }: { novelId: string; text: string
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Kodex-Stand des Chats: automatisch nach dem Kontext (Vorgabe), Ende des Romans oder nach einer Szene. */
+function CodexStateSelect({ outline, context, value, onChange }: { outline: Outline; context: RefValue[]; value: string | null; onChange: (v: string | null) => void }) {
+  const options = useMemo(() => sceneOptions(outline), [outline]);
+  const autoScene = codexSceneFromContext(outline.acts, context);
+  const autoLabel = autoScene ? options.find((o) => o.id === autoScene)?.label : null;
+  const hint = t(
+    'Which codex state the AI gets: codex changes in the text count up to this point. “Automatic” follows the context: the state after the last attached scene, chapter or act; with the whole novel or without scenes, the end of the novel. Whether codex entries go into the prompt at all is set by the prompt’s “Codex” block.',
+  );
+  return (
+    <span className="flex items-center gap-1">
+      <Select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} className="h-7 w-auto max-w-64 text-xs" title={hint}>
+        <option value="">{autoLabel ? t('Codex: automatic (after {scene})', { scene: autoLabel }) : t('Codex: automatic (end of the novel)')}</option>
+        <option value={CODEX_AS_OF_END}>{t('Codex: end of the novel')}</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {t('Codex: after {scene}', { scene: o.label })}
+          </option>
+        ))}
+      </Select>
+      <span title={hint} className="cursor-help text-stone-400 hover:text-stone-600 dark:hover:text-stone-300">
+        <CircleHelp className="size-3.5" />
+      </span>
+    </span>
   );
 }
 

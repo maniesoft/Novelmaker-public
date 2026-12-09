@@ -62,6 +62,27 @@ beforeAll(async () => {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
+      const venice = req.url?.startsWith('/venice/');
+      if (venice && req.url?.endsWith('/models')) {
+        // Venice.AI: Angaben in model_spec, Preise in USD pro Million Tokens
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            object: 'list',
+            type: 'text',
+            data: [
+              {
+                id: 'venice-uncensored',
+                object: 'model',
+                type: 'text',
+                model_spec: { name: 'Venice Uncensored', availableContextTokens: 32768, maxCompletionTokens: 8192, pricing: { input: { usd: 0.5, diem: 0.5 }, output: { usd: 2, diem: 2 } } },
+              },
+              { id: 'old-model', object: 'model', type: 'text', model_spec: { name: 'Old', availableContextTokens: 4096, offline: true } },
+            ],
+          }),
+        );
+        return;
+      }
       if (req.url?.endsWith('/models')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
@@ -83,7 +104,8 @@ beforeAll(async () => {
       if (lastLlmBody.model === 'test/talker') return void (thinkerClosedEarly = streamThinker(res, 100, 'stop', 'Er nickte langsam. Dann sah er '));
       const chunks = ['Hallo ', 'Welt. ', '1. Erster Beat\n2. Zweiter Beat'];
       for (const c of chunks) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}\n\n`);
-      res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } })}\n\n`);
+      const cost = venice ? { cost: { usd: 0.0042, diem: 0.0042 } } : {};
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 }, ...cost })}\n\n`);
       res.end('data: [DONE]\n\n');
     });
   });
@@ -452,6 +474,37 @@ describe('API', () => {
     expect(lastLlmBody.stream).toBe(true);
     const logs = await api('GET', '/api/logs');
     expect(logs[0].status).toBe('ok');
+  });
+
+  it('Venice.AI: Modellliste aus model_spec, ohne Venice-System-Prompt, Kosten vom Anbieter', async () => {
+    const prov = await api('POST', '/api/providers', { name: 'Venice', kind: 'venice', baseUrl: llmUrl.replace(/\/v1$/, '/venice/v1'), apiKey: 'vk-test-9876' });
+    const refreshed = await api('POST', `/api/providers/${prov.id}/refresh`);
+    expect(refreshed.models).toEqual([
+      { id: 'venice-uncensored', name: 'Venice Uncensored', contextLength: 32768, maxOutput: 8192, pricing: { prompt: 0.5 / 1e6, completion: 2 / 1e6 } },
+    ]);
+    const prompts: Prompt[] = await api('GET', '/api/prompts');
+    const beat = prompts.find((p) => p.builtinKey === 'beat')!;
+    const generate = async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/generate',
+        payload: { kind: 'beat', promptId: beat.id, model: { providerId: prov.id, modelId: 'venice-uncensored' }, novelId, sceneId: outline.acts[0].chapters[0].scenes[0].id, message: 'Weiter', textBefore: '', inputs: { Words: '400' } },
+      });
+      return sseEvents(res.body).find((e) => e.event === 'done')!.data;
+    };
+    const done = await generate();
+    expect(lastLlmBody.venice_parameters).toEqual({ include_venice_system_prompt: false });
+    expect(lastLlmBody.stream_options).toEqual({ include_usage: true });
+    expect(lastLlmBody.usage).toBeUndefined();
+    expect(done.cost).toBe(0.0042);
+
+    // eigene venice_parameters aus der Modellsammlung ergänzen bzw. überschreiben die Vorgabe
+    await api('POST', '/api/collections', {
+      name: 'Venice-Test',
+      models: [{ providerId: prov.id, modelId: 'venice-uncensored', name: 'Venice Uncensored', params: { venice_parameters: { include_venice_system_prompt: true, strip_thinking_response: true } } }],
+    });
+    await generate();
+    expect(lastLlmBody.venice_parameters).toEqual({ include_venice_system_prompt: true, strip_thinking_response: true });
   });
 
   it('„Words“ begrenzt nur den sichtbaren Text – das Nachdenken zählt nicht mit', async () => {

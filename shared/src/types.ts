@@ -422,13 +422,13 @@ export type InputValues = Record<string, InputValue>;
 
 // ---------------------------------------------------------------- LLM
 
-export type ProviderKind = 'openrouter' | 'ollama' | 'lmstudio' | 'koboldcpp' | 'custom';
+export type ProviderKind = 'openrouter' | 'venice' | 'ollama' | 'lmstudio' | 'koboldcpp' | 'custom';
 
 export interface ProviderModel {
   id: string;
   name?: string;
   contextLength?: number;
-  /** Höchstzahl an Antwort-Tokens laut Anbieter (OpenRouter: top_provider.max_completion_tokens) */
+  /** Höchstzahl an Antwort-Tokens laut Anbieter (OpenRouter: top_provider.max_completion_tokens, Venice: model_spec.maxCompletionTokens) */
   maxOutput?: number;
   /** Preis pro Token in USD */
   pricing?: { prompt: number; completion: number };
@@ -447,6 +447,7 @@ export interface Provider {
 
 export const PROVIDER_TEMPLATES: { kind: ProviderKind; name: string; baseUrl: string }[] = [
   { kind: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
+  { kind: 'venice', name: 'Venice.AI', baseUrl: 'https://api.venice.ai/api/v1' },
   { kind: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434/v1' },
   { kind: 'lmstudio', name: 'LM Studio', baseUrl: 'http://localhost:1234/v1' },
   { kind: 'koboldcpp', name: 'KoboldCpp', baseUrl: 'http://localhost:5001/v1' },
@@ -489,7 +490,7 @@ export interface ChatThread {
   model: ModelRef | null;
   context: RefValue[];
   inputs: InputValues;
-  /** Kodex-Stand am Ende dieser Szene; null = Ende (alle Kodex-Änderungen) */
+  /** Kodex-Stand am Ende dieser Szene; CODEX_AS_OF_END = Ende (alle Kodex-Änderungen); null = automatisch nach dem Kontext */
   codexAsOfSceneId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -594,7 +595,10 @@ export interface GenerateRequest {
   pinnedCodexIds?: string[];
   /** Kodex-Änderungen der aktuellen Szene vor dem Cursor (auch ungespeicherte); ohne = alle der Szene */
   codexChanges?: CodexChangeBlock[];
-  /** Ohne aktuelle Szene (Chat): Kodex-Stand am Ende dieser Szene; ohne = Ende (alle Änderungen) */
+  /**
+   * Ohne aktuelle Szene (Chat): Kodex-Stand am Ende dieser Szene; CODEX_AS_OF_END = Ende (alle Änderungen);
+   * ohne = nach der letzten Szene im Kontext (ganzer Roman oder keine Szene: Ende)
+   */
   codexAsOfSceneId?: string | null;
   chatThreadId?: string;
   chatHistory?: ChatMessageData[];

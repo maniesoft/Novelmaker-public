@@ -88,7 +88,7 @@ function Providers() {
     <div className="space-y-4">
       <p className="text-sm text-stone-600 dark:text-stone-400">
         {tr(
-          'Any provider with an OpenAI-compatible API (<code>/v1/chat/completions</code>). Local servers such as Ollama or LM Studio don’t need an API key. The model list is loaded via <code>/models</code> — for OpenRouter including prices and context length.',
+          'Any provider with an OpenAI-compatible API (<code>/v1/chat/completions</code>). Local servers such as Ollama or LM Studio don’t need an API key. The model list is loaded via <code>/models</code> — for OpenRouter and Venice.AI including prices and context length.',
         )}
       </p>
       <div className="flex flex-wrap gap-2">

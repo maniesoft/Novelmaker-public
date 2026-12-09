@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md) · [Español](README.es.md) · [Українська](README.uk.md) · [Italiano](README.it.md) · [Français](README.fr.md)
 
-A local writing app for novels, with AI help built into the manuscript. Novelmaker runs in your browser on `localhost` and keeps everything in a single SQLite file on your computer. It works with the AI models you choose: through OpenRouter, or with a model running on your own machine (Ollama, LM Studio, KoboldCpp, …).
+A local writing app for novels, with AI help built into the manuscript. Novelmaker runs in your browser on `localhost` and keeps everything in a single SQLite file on your computer. It works with the AI models you choose: through OpenRouter or Venice.AI, or with a model running on your own machine (Ollama, LM Studio, KoboldCpp, …).
 
 ![Writing view: outline on the left, the scene in the middle with highlighted character and place names, a codex card for "Isolde Venn", pinned notes and the scene panel on the right](docs/screenshots/writing.png)
 
@@ -35,7 +35,7 @@ A big thank-you and huge kudos to Novelcrafter. Novelmaker is not meant to compe
 Novelmaker has no server on the internet, so your data stays on your computer (except for the prompts you send to your AI provider). That also means:
 
 - **Backups are up to you.** Novelmaker makes backup copies automatically, but on your own disk. Keeping a copy somewhere else (another drive, a cloud folder) is your job.
-- **Bring your own keys.** You need your own API key, e.g. for OpenRouter, or a model running on your own machine.
+- **Bring your own keys.** You need your own API key, e.g. for OpenRouter or Venice.AI, or a model running on your own machine.
 
 ## What Novelmaker is
 
@@ -44,7 +44,7 @@ Novelmaker is for people who write long fiction and want AI help **inside the ma
 What it is built around:
 
 - **Local and private.** One user, no account, no cloud service of its own. Your text leaves your computer only as part of the prompts you send to the AI provider you set up.
-- **Your choice of model.** Any OpenAI-compatible API works: OpenRouter (hundreds of models, with prices), Ollama, LM Studio, KoboldCpp or your own server.
+- **Your choice of model.** Any OpenAI-compatible API works: OpenRouter (hundreds of models, with prices), Venice.AI (with prices), Ollama, LM Studio, KoboldCpp or your own server.
 - **Transparent.** You can see exactly what goes to the AI (rendered prompt, codex selection with reasons) and what it costs, before you click and afterwards.
 - **You stay the author.** AI output never silently replaces your text. You accept it, stash it as a variant, regenerate it or throw it away. Before every accepted change, Novelmaker saves a version of the scene.
 - **Multilingual.** Interface and built-in prompts in English, German, Spanish, Ukrainian, Italian and French. Your novel can be in any language your model knows (see [Languages](#languages)).
@@ -67,7 +67,7 @@ The main view (screenshot at the top) has three parts:
 - **Editor:** one scene at a time, or the whole manuscript as continuous text. Autosave, word counts, focus mode, dark mode. *Split* starts a new scene or chapter at the cursor.
 - **Side columns:** the scene panel (title, summary, point of view, labels, versions, AI context) and a column of **pinned** items: codex entries, snippets or other scenes that you want to keep in view while writing.
 
-Codex names and aliases are underlined in the text. Hovering shows a card, and *Ctrl+click* opens the entry right above the text. Each scene can have its own **point of view** (POV character and narrative perspective); by default it follows the novel. **Hidden notes** stay in the text for you but are not part of the manuscript and are never sent to the AI.
+Codex names and aliases are underlined in the text. Hovering shows a card, and *Ctrl+click* opens the entry right above the text. Each scene can have its own **point of view** (POV character and narrative perspective); by default it follows the novel. **Hidden notes** stay in the text for you but are not part of the manuscript and are never sent to the AI. A whole scene can be **hidden from the AI** as well (scene panel, or right-click in the outline): it stays in the manuscript and the export, but is left out of "story so far", the end of the previous scene, chapter texts and the context picker.
 
 ### Beats and variants
 
@@ -107,6 +107,10 @@ Characters, locations, objects, lore, subplots, volumes and anything else. Each 
 - **Always:** e.g. a style guide or world rules.
 - **Never:** only when a prompt asks for it explicitly, e.g. a list of banned words.
 
+Two options in the novel settings widen the selection: mentions in the **previous scene** count too, and with **recursive** inclusion, entries mentioned in an included entry come along as well (one level deep).
+
+When a volume and its series contain the same entry with identical content (e.g. after importing a volume into a series), the codex page offers to **merge** the duplicates: the volume copy is deleted, and everything that pointed to it (POV character, pins, relationships, chat context) points to the series entry. A backup is made first.
+
 ### Codex changes over the course of the story
 
 Characters, places and subplots change as the story goes on: magic awakens in chapter 3, a new rank comes in chapter 20, the sword is lost in chapter 50. With `/` → **Codex change** you note this as a block right in the text, where it happens. It applies from there on, not before: when you write or revise chapter 2, the AI gets the state of chapter 2.
@@ -115,7 +119,7 @@ Characters, places and subplots change as the story goes on: magic awakens in ch
 - **What changes:** the description, a custom field (also a new one), aliases or the inclusion; each can be added, replaced or removed. With **list fields** (novel settings, for LitRPG: inventory, skills, titles) single items can be added or removed.
 - **See what applies:** "State afterwards" in the block, "Changes in the story" and "State at …" in the codex entry, the hover card (state at exactly that point) and the number of included changes in the **AI** tab.
 - **Series:** changes from earlier volumes carry over to later ones. A volume version is the new starting point; it can be created from the state at the start of the volume.
-- **Flashbacks and chat:** a scene can get the codex state of an earlier scene (scene panel → Codex state), a chat the state after a chosen scene.
+- **Flashbacks and chat:** a scene can get the codex state of an earlier scene (scene panel → Codex state). In chat, the codex state follows the attached context (after the last attached scene; with the whole novel, the end); you can also pick a scene or the end of the novel. The menu only appears when the novel has codex changes in its text.
 - **AI help:** in the scene panel (*Codex* tab) the AI suggests what changed for the entries in the scene. Only what you accept is applied. **Condense with AI** merges a description that has grown long into one concise text (as a replace change from that point on).
 - **Subplots** are shown in the plan over time: in which chapters they move on and where they stand at the end.
 
@@ -129,7 +133,7 @@ The **AI** tab of the scene panel lists which codex entries a beat would include
 
 ![Plan view: chapters as cards with editable scene summaries and the codex entries each scene mentions](docs/screenshots/plan.png)
 
-The plan shows chapters and scenes as cards with editable summaries. Summaries feed the "story so far" that beat prompts receive. **Generate summaries** runs as a background job with a cost estimate and progress: scenes → chapters → volume. A volume summary becomes a codex entry at series level, so the next book "knows" what happened before.
+The plan shows chapters and scenes as cards with editable summaries. You can build the outline right there: add acts, chapters and scenes, insert them after others, rename or delete them. A new card puts the cursor straight into its summary, so you can plan a book before writing a word of it. Summaries feed the "story so far" that beat prompts receive. **Generate summaries** runs as a background job with a cost estimate and progress: scenes → chapters → volume. A volume summary becomes a codex entry at series level, so the next book "knows" what happened before. A single scene can be summarized with **Summarize with AI** in the scene panel.
 
 ### Chat
 
@@ -147,13 +151,13 @@ Prompts are built from **blocks**, with no code: a role and style text, context 
 
 ![Model collection "Fiction" with four models from OpenRouter and Ollama and optional default parameters per model](docs/screenshots/model-collections.png)
 
-Add OpenRouter (with your API key) or a local server, load its model list, then collect your favourite models in **model collections** so the model picker stays short. Each model can carry default parameters: the common ones (temperature, top_p, max_tokens, …) as fields, anything else as free name/value rows. The *word count factor* (`words_factor`) is for models that misjudge length: at 0.5, a prompt asking for 300 words tells the model 150. Novelmaker doesn’t send it to the provider; the limit and the cost estimate stay with your number. Collections can be imported from and exported to Novelcrafter.
+Add OpenRouter or Venice.AI (with your API key) or a local server, load its model list (OpenRouter and Venice.AI include prices and context length), then collect your favourite models in **model collections** so the model picker stays short. Each model can carry default parameters: the common ones (temperature, top_p, max_tokens, …) as fields, anything else as free name/value rows. The *word count factor* (`words_factor`) is for models that misjudge length: at 0.5, a prompt asking for 300 words tells the model 150. Novelmaker doesn’t send it to the provider; the limit and the cost estimate stay with your number. Collections can be imported from and exported to Novelcrafter.
 
 ### Import and export
 
 <img src="docs/screenshots/import.png" alt="Import dialog for a zip file: title, target series, number of chapters and scenes found, codex entries and snippets to import" width="480">
 
-Import Word, Markdown, plain text or a zip with manuscript, codex folder and snippets, including complete Novelcrafter exports (see [Importing novels](#importing-novels)). The dialog shows what was found before anything is imported, and the book can join an existing series as its next volume. Export the whole novel or a single act, chapter or scene as Word (.docx) or Markdown, or copy it as formatted text (headings and italics survive pasting into Word). Prompts and model collections can be exchanged with Novelcrafter.
+Import Word, Markdown, plain text or a zip with manuscript, codex folder and snippets, including complete Novelcrafter exports (see [Importing novels](#importing-novels)). The dialog shows what was found before anything is imported, and the book can join an existing series as its next volume. Export the whole novel as Word (.docx) or Markdown and a single act, chapter or scene as Word, or copy any of them as formatted text (headings and italics survive pasting into Word). Scenes are separated by "* * *"; with *Scenes as headings* (outline menu) each scene gets its own heading instead. Prompts and model collections can be exchanged with Novelcrafter.
 
 ### Dark mode and focus mode
 
@@ -203,7 +207,7 @@ npm start          # server + interface on http://localhost:3000
 ### First steps
 
 1. **Settings → General:** pick the interface language. English is the default.
-2. **Settings → AI providers:** add OpenRouter (enter your API key) and/or a local server, then click *Load / test models*.
+2. **Settings → AI providers:** add OpenRouter or Venice.AI (enter your API key) and/or a local server, then click *Load / test models*.
 3. **Settings → Model collections:** collect the models you want to use and mark one collection as default.
 4. **Library → New novel**, or **Import** an existing manuscript.
 5. **Novel** (in the novel's top bar): set language, tense, point of view and POV character. *Additional instructions for the AI* go into every beat and chat prompt.
@@ -222,14 +226,14 @@ Browser (http://localhost:3000)
 Node.js server (Fastify)
   ├─ SQLite database: one file with everything
   ├─ prompt engine and codex matcher (same code as in the browser)
-  └─ LLM client ──▶ OpenRouter · Ollama · LM Studio · KoboldCpp · any OpenAI-compatible API
+  └─ LLM client ──▶ OpenRouter · Venice.AI · Ollama · LM Studio · KoboldCpp · any OpenAI-compatible API
 ```
 
 The server is needed for two reasons: browsers often cannot reach local AI servers directly (CORS), and a single database file is easier to back up and move than browser storage. The `shared/` package (prompt engine, codex matcher, types) runs both in the browser and on the server. That way the live preview and the name highlighting behave exactly like the real generation.
 
 ### How a novel is stored
 
-- **Series → Novel (volume) → Act → Chapter → Scene.** Internally every level always exists. The interface hides the act level when there is only one act, and the scene level when a chapter has only one scene.
+- **Series → Novel (volume) → Act → Chapter → Scene.** Internally every level always exists. The interface hides the act level when there is only one act, and the scene level when a chapter has only one scene. Under **Novel → Outline** you can show or hide each level permanently instead.
 - **Scene text** is stored as a structured document (ProseMirror JSON) plus a plain-text copy. Beats, hidden notes and frames are blocks in the same document but are not part of the manuscript: they are not counted, not exported, and not sent to the AI as story text.
 - **Codex entries** live at series level (shared by all volumes) or volume level. A volume entry with the same name overrides the series entry. Codex changes are blocks in the scene text; an entry's state at any point follows from all changes before it.
 - Also stored: prompts (one version per interface language), providers, model collections, chats, snippets, scene versions and the generation log.
@@ -238,12 +242,12 @@ The server is needed for two reasons: browsers often cannot reach local AI serve
 
 1. The browser sends which prompt and model to use, your options (e.g. *Words: 400*, extra context) and where you are: scene, beat, cursor position or selection.
 2. The server collects what the prompt's blocks ask for, for example novel details, the text before and after the cursor, the end of the previous scene, the summaries of all earlier scenes ("story so far") and any context you added.
-3. **Codex selection:** it scans the scene and the beat for names and aliases, adds entries set to *always*, the POV character and pinned entries, ranks them (always > POV > pinned > mentioned > rest) and stops at the token budget set in the novel settings. The entries are in their state at the cursor: all codex changes from earlier scenes and those before the cursor.
+3. **Codex selection:** it scans the scene and the beat for names and aliases (optionally the previous scene too), adds entries set to *always*, the POV character and pinned entries, optionally the entries mentioned in those (recursive), ranks them (always > POV > pinned > mentioned > previous scene > recursive) and stops at the token budget set in the novel settings. The entries are in their state at the cursor: all codex changes from earlier scenes and those before the cursor.
 4. **Rendering:** the prompt's blocks are compiled into chat messages (system / user / assistant) and filled in by the template engine.
-5. **Streaming:** Unless the model collection sets `max_tokens`, the *Words* option sets a limit for the visible answer (words × factor + buffer). Novelmaker enforces it itself, so the model’s thinking doesn’t count; the provider gets this limit plus the thinking reserve as `max_tokens`. The request goes to the provider, and the answer streams back to the browser token by token.
+5. **Streaming:** Unless the model collection sets `max_tokens`, the *Words* option sets a limit for the visible answer (words × factor + buffer; both can be changed in Settings). Novelmaker enforces it itself, so the model’s thinking doesn’t count; the provider gets this limit plus the thinking reserve as `max_tokens`. When the limit is reached, Novelmaker stops the answer and trims it back to the last complete sentence. The request goes to the provider, and the answer streams back to the browser token by token.
 6. **Your decision:** accept, stash, regenerate or discard. Every call is logged with the rendered messages, answer, tokens, cost and duration.
 
-The **cost estimate** runs steps 1–4 without calling the model. Input tokens are estimated at about 3.5 characters per token. The answer length comes from *Words*, *Length* (summaries) or the selected text (rewriting). Prices come from the provider's model list: OpenRouter supplies them, and local servers count as free.
+The **cost estimate** runs steps 1–4 without calling the model. Input tokens are estimated at about 3.5 characters per token. The answer length comes from *Words*, *Length* (summaries) or the selected text (rewriting). Prices come from the provider's model list: OpenRouter and Venice.AI supply them, and local servers count as free.
 
 ### Prompts: blocks, not code
 
@@ -310,7 +314,7 @@ Expressions may span several lines. In `#if`, a value is true if it is not empty
 | Chapter | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Act | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Text | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
+| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.other`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Snippets | `snippet.get(title)`, `snippet.text(snippet)` |
 | Composition | `include("Component")`, `input("Name")`, `local("name", value?)` |
 | Lists & format | `without(list, list2)`, `join(list, separator?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |
@@ -334,9 +338,12 @@ Properties can be chained, e.g. `{scene.previous.summary}` or `{pov.character.na
 | Keys | Action |
 |---|---|
 | `/` at the start of an empty line | Command menu (beat, note, frame, continue writing) |
+| `↑` `↓`, `Enter` or `Tab`, `Esc` in the command menu | Select, run, close |
 | `Ctrl+Shift+B` | Insert beat |
 | `Ctrl+Alt+N` | Insert hidden note |
 | `Ctrl+Enter` in a beat | Generate |
+| `Ctrl+Enter` in the instruction field of the rewrite dialog | Generate |
+| `Enter` / `Shift+Enter` in chat | Send / new line |
 | `Ctrl+Click` on a highlighted name | Open the codex entry |
 | `Ctrl+S` | Save (novel settings, prompt editor) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo (also brings back a deleted frame) |

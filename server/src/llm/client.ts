@@ -62,22 +62,36 @@ export async function fetchModels(p: Provider): Promise<ProviderModel[]> {
   const j = (await res.json()) as { data?: any[]; models?: any[] };
   const list = j.data ?? j.models ?? [];
   return list
+    .filter((m: any) => m.model_spec?.offline !== true)
     .map((m: any): ProviderModel => {
+      // Venice.AI: Angaben stehen in model_spec, Preise in USD pro Million Tokens
+      const spec = m.model_spec ?? {};
+      const vp = spec.pricing;
       const pricing =
         m.pricing && (m.pricing.prompt != null || m.pricing.completion != null)
           ? { prompt: Number(m.pricing.prompt) || 0, completion: Number(m.pricing.completion) || 0 }
-          : undefined;
-      const maxOutput = Number(m.top_provider?.max_completion_tokens);
+          : vp && (vp.input?.usd != null || vp.output?.usd != null)
+            ? { prompt: (Number(vp.input?.usd) || 0) / 1e6, completion: (Number(vp.output?.usd) || 0) / 1e6 }
+            : undefined;
+      const maxOutput = Number(m.top_provider?.max_completion_tokens ?? spec.maxCompletionTokens);
+      const name = m.name ?? spec.name;
       return {
         id: String(m.id ?? m.name ?? m.model),
-        name: m.name && m.name !== m.id ? String(m.name) : undefined,
-        contextLength: m.context_length ?? m.top_provider?.context_length ?? m.max_context_length ?? undefined,
+        name: name && name !== m.id ? String(name) : undefined,
+        contextLength: m.context_length ?? m.top_provider?.context_length ?? m.max_context_length ?? spec.availableContextTokens ?? undefined,
         maxOutput: maxOutput > 0 ? maxOutput : undefined,
         pricing,
       };
     })
     .filter((m: ProviderModel) => m.id && m.id !== 'undefined')
     .sort((a: ProviderModel, b: ProviderModel) => a.id.localeCompare(b.id));
+}
+
+/** Kosten laut Anbieter: OpenRouter in usage.cost, Venice.AI als cost.usd neben usage. */
+function usageCost(j: any): number | null {
+  if (typeof j.usage?.cost === 'number') return j.usage.cost;
+  if (typeof j.cost?.usd === 'number') return j.cost.usd;
+  return null;
 }
 
 export type StreamEvent =
@@ -102,6 +116,12 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
     body.usage = { include: true };
     body.stream_options = { include_usage: true };
   }
+  if (provider.kind === 'venice') {
+    body.stream_options = { include_usage: true };
+    // Venice stellt sonst seinen eigenen System-Prompt vor unseren; eigene venice_parameters aus den Modell-Parametern gehen vor
+    const own = body.venice_parameters;
+    body.venice_parameters = { include_venice_system_prompt: false, ...(own && typeof own === 'object' ? own : {}) };
+  }
   let res: Response;
   try {
     res = await fetch(`${provider.baseUrl}/chat/completions`, {
@@ -124,7 +144,7 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
     if (j.error) throw new LlmError(String(j.error.message ?? j.error));
     const text = j.choices?.[0]?.message?.content ?? '';
     if (text) yield { type: 'delta', text };
-    if (j.usage) yield { type: 'usage', promptTokens: j.usage.prompt_tokens ?? null, completionTokens: j.usage.completion_tokens ?? null, cost: j.usage.cost ?? null };
+    if (j.usage) yield { type: 'usage', promptTokens: j.usage.prompt_tokens ?? null, completionTokens: j.usage.completion_tokens ?? null, cost: usageCost(j) };
     return;
   }
 
@@ -168,7 +188,7 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
             type: 'usage',
             promptTokens: j.usage.prompt_tokens ?? null,
             completionTokens: j.usage.completion_tokens ?? null,
-            cost: typeof j.usage.cost === 'number' ? j.usage.cost : null,
+            cost: usageCost(j),
           };
       }
     }

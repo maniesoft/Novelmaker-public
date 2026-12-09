@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { CodexTimeline, Outline, PMDoc, PMNode, Prompt } from '@novelmaker/shared';
+import { CODEX_AS_OF_END, type CodexTimeline, type Outline, type PMDoc, type PMNode, type Prompt } from '@novelmaker/shared';
 import { buildApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import { seedBuiltins } from '../src/repo/prompts';
@@ -129,6 +129,20 @@ describe('Kodex-Änderungen', () => {
     const thread = await api('POST', `/api/novels/${novelId}/chats`, {});
     expect(thread.codexAsOfSceneId).toBeNull();
     expect((await api('PATCH', `/api/chats/${thread.id}`, { codexAsOfSceneId: scenes[0] })).codexAsOfSceneId).toBe(scenes[0]);
+  });
+
+  it('Chat automatisch: Stand nach der letzten Szene im Kontext; ganzer Roman oder „Ende“: alle Änderungen', async () => {
+    const chat = (context: unknown[], asOf: string | null = null) =>
+      api('POST', '/api/preview', { kind: 'chat', promptId: beat.id, novelId, message: 'Anna', context, codexAsOfSceneId: asOf }).then((r) =>
+        r.messages.map((m: any) => m.content).join('\n'),
+      );
+    const o = await api<Outline>('GET', `/api/novels/${novelId}/outline`);
+    expect(await chat([{ type: 'scene', id: scenes[0], mode: 'summary' }])).not.toContain('Kernbildung');
+    expect(await chat([{ type: 'chapter', id: o.acts[0].chapters[1].id, mode: 'summary' }])).toContain('Kernbildung');
+    expect(await chat([{ type: 'scene', id: scenes[0], mode: 'summary' }, { type: 'fullNovel', mode: 'summary' }])).toContain('Kernbildung');
+    // ausdrücklich gewählt: Ende des Romans bzw. eine Szene, unabhängig vom Kontext
+    expect(await chat([{ type: 'scene', id: scenes[0], mode: 'summary' }], CODEX_AS_OF_END)).toContain('Kernbildung');
+    expect(await chat([{ type: 'scene', id: scenes[2], mode: 'summary' }], scenes[0])).not.toContain('Kernbildung');
   });
 
   it('codex.history / codex.upcoming: bisherige und kommende Änderungen mit Stelle', async () => {

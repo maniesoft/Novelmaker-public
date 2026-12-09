@@ -50,6 +50,18 @@ function inBlock(editor: Editor, name: string) {
   return false;
 }
 
+/**
+ * Enter und Umschalt+Enter in Beat, Notiz und Kodex-Änderung: Zeilenumbruch statt neuem Absatz.
+ * Direkt eingefügt, weil TipTaps setHardBreak in isolierenden Knoten nichts tut.
+ */
+function lineBreakInTextBlock(editor: Editor) {
+  if (!inBlock(editor, 'beat') && !inBlock(editor, 'hiddenNote') && !inBlock(editor, 'codexChange')) return false;
+  return editor.commands.command(({ tr, state, dispatch }) => {
+    if (dispatch) tr.replaceSelectionWith(state.schema.nodes.hardBreak.create()).scrollIntoView();
+    return true;
+  });
+}
+
 /** Fügt einen Block hinter dem aktuellen Absatz ein (oder ersetzt einen leeren Absatz). Arbeitet auf der Command-Transaktion. */
 function insertBlock(tr: Transaction, type: string, attrs: Record<string, unknown>, text?: string) {
   const schema = tr.doc.type.schema;
@@ -121,10 +133,8 @@ export const Beat = Node.create({
       'Mod-Shift-b': () => this.editor.chain().insertBeat().focus().run(),
       'Mod-Alt-b': () => this.editor.chain().insertBeat().focus().run(),
       'Mod-Alt-n': () => this.editor.chain().insertNote().focus().run(),
-      Enter: () => {
-        if (inBlock(this.editor, 'beat') || inBlock(this.editor, 'hiddenNote') || inBlock(this.editor, 'codexChange')) return this.editor.commands.setHardBreak();
-        return false;
-      },
+      Enter: () => lineBreakInTextBlock(this.editor),
+      'Shift-Enter': () => lineBreakInTextBlock(this.editor),
       'Mod-Enter': () => {
         const { $from } = this.editor.state.selection;
         for (let d = $from.depth; d > 0; d--) {
