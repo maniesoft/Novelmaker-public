@@ -15,6 +15,8 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     novelBlocks: {
       insertBeat: (text?: string) => ReturnType;
+      /** Beat mit diesem Text hinter den letzten Block mit Inhalt setzen (Text oder Beat), Schreibmarke ans Ende des Beats */
+      appendBeat: (text: string) => ReturnType;
       insertNote: () => ReturnType;
     };
     codexChange: {
@@ -122,6 +124,30 @@ export const Beat = Node.create({
         (text?: string) =>
         ({ tr, dispatch }) =>
           dispatch ? insertBlock(tr, 'beat', { id: makeId() }, text) : true,
+      appendBeat:
+        (text: string) =>
+        ({ tr, dispatch }) => {
+          const schema = tr.doc.type.schema;
+          // Zeilen bleiben Zeilen (wie Umschalt+Enter im Beat), Leerzeilen fallen weg
+          const lines = text
+            .replace(/\r\n?/g, '\n')
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean);
+          if (!lines.length) return false;
+          if (!dispatch) return true;
+          const inline = lines.flatMap((l, i) => (i ? [schema.nodes.hardBreak.create(), schema.text(l)] : [schema.text(l)]));
+          const beat = schema.nodes.beat.create({ id: makeId() }, inline);
+          // leere Absätze am Schluss bleiben dahinter
+          let pos = 0;
+          tr.doc.forEach((node, offset) => {
+            if (node.type.name !== 'paragraph' || node.textContent.trim()) pos = offset + node.nodeSize;
+          });
+          tr.insert(pos, beat);
+          tr.setSelection(TextSelection.create(tr.doc, pos + beat.nodeSize - 1));
+          tr.scrollIntoView();
+          return true;
+        },
       insertNote:
         () =>
         ({ tr, dispatch }) =>

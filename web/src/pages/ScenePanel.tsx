@@ -15,7 +15,8 @@ import {
   useTouched,
   WarningsList,
 } from '../components/ai';
-import { Badge, Button, cn, confirmDialog, Field, formatDate, IconButton, Input, Modal, Popover, Select, Spinner, Tabs, Textarea } from '../components/ui';
+import { Badge, Button, cn, confirmDialog, Field, formatDate, IconButton, Input, Modal, Popover, Select, Spinner, Tabs } from '../components/ui';
+import { BeatTextarea } from '../components/BeatTextarea';
 import { api } from '../lib/api';
 import { invalidateNovel, keys, patchSettings, queryClient, useCodex, useOutline, useSnapshots } from '../lib/queries';
 import { toast, useGen } from '../lib/store';
@@ -193,7 +194,7 @@ function SceneInfo({ outline, scene, onOpenScene }: { outline: Outline; scene: S
         <div className="mb-1 flex items-center justify-between">
           <span className="text-xs font-medium text-stone-600 dark:text-stone-400">{t('Summary')}</span>
         </div>
-        <Textarea
+        <BeatTextarea
           autoGrow
           rows={4}
           value={summary}

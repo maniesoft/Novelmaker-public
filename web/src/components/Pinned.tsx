@@ -10,6 +10,7 @@ import { keys, queryClient, useCodex, useSnippets } from '../lib/queries';
 import { isPinned, setPinAi, togglePin, usePins } from '../lib/pins';
 import { toast, useUi } from '../lib/store';
 import { Badge, Button, cn, IconButton, Input, Menu, MenuItem, Textarea } from './ui';
+import { BeatTextarea } from './BeatTextarea';
 import { openCodexModal } from './CodexModal';
 import { chapterLabel, sceneLabel } from '../pages/OutlineTree';
 import { t } from '../lib/i18n';
@@ -270,7 +271,7 @@ function PinnedSnippetCard({ snippet, novelId }: { snippet: Snippet; novelId: st
         </>
       }
     >
-      <Textarea autoGrow rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Empty…')} className={cardText} />
+      <BeatTextarea autoGrow rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Empty…')} className={cardText} />
     </Card>
   );
 }
@@ -351,7 +352,7 @@ function PinnedSceneCard({ loc, novelId }: { loc: SceneLoc; novelId: string }) {
       }
     >
       <div className="px-3 pt-1.5 text-[11px] font-semibold tracking-wide text-stone-400 uppercase">{t('Summary')}</div>
-      <Textarea autoGrow rows={3} value={summary.value} onChange={(e) => summary.set(e.target.value)} placeholder={t('No summary yet…')} className={cardText} />
+      <BeatTextarea autoGrow rows={3} value={summary.value} onChange={(e) => summary.set(e.target.value)} placeholder={t('No summary yet…')} className={cardText} />
       {showText && (
         <div className="max-h-96 overflow-y-auto border-t border-stone-100 px-3 py-2 dark:border-stone-800">
           {full ? <div className="prose-doc static-scene text-[14px]" dangerouslySetInnerHTML={{ __html: html || `<p class="text-stone-400">${t('Empty scene')}</p>` }} /> : <div className="text-xs text-stone-400">{t('Loading…')}</div>}

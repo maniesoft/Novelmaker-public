@@ -77,16 +77,48 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   return <input ref={ref} className={cn(fieldCls, 'h-8', !/(^|\s)w-/.test(className ?? '') && 'w-full', className)} {...rest} />;
 });
 
+/** Höhe an den Inhalt anpassen. Beim kurzen Zurücksetzen auf „auto“ springen umgebende Spalten sonst nach oben. */
+function fitHeight(el: HTMLTextAreaElement) {
+  // ausgeblendet: nichts zu messen (growToContent holt es nach, sobald es sichtbar wird)
+  if (!el.getClientRects().length) return;
+  const scrolled: [Element, number][] = [];
+  for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollTop) scrolled.push([p, p.scrollTop]);
+  el.style.height = 'auto';
+  growToContent(el);
+  for (const [p, top] of scrolled) p.scrollTop = top;
+}
+
+/** Nur vergrößern, falls Text unten abgeschnitten ist. scrollHeight zählt Inhalt und Innenabstand, dazu kommt der Rahmen. */
+function growToContent(el: HTMLTextAreaElement) {
+  if (el.scrollHeight > el.clientHeight) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+}
+
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { autoGrow?: boolean }>(function Textarea(
   { className, autoGrow, onChange, value, ...rest },
   ref,
 ) {
   const inner = useRef<HTMLTextAreaElement | null>(null);
   useLayoutEffect(() => {
-    if (!autoGrow || !inner.current) return;
-    inner.current.style.height = 'auto';
-    inner.current.style.height = `${inner.current.scrollHeight + 2}px`;
+    if (autoGrow && inner.current) fitHeight(inner.current);
   }, [value, autoGrow]);
+  // Wird das Feld nach dem Messen schmaler (z. B. weil in der Spalte ein Scrollbalken erscheint, sobald es gewachsen ist),
+  // brechen mehr Zeilen um – das Ende wäre abgeschnitten und nicht erreichbar. Dann nur wachsen: ganz neu messen
+  // ließe das Feld kurz schrumpfen, der Scrollbalken verschwände wieder und alles finge von vorn an.
+  useEffect(() => {
+    const el = inner.current;
+    if (!autoGrow || !el || typeof ResizeObserver === 'undefined') return;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      // im nächsten Frame: die Höhe im Beobachter-Rückruf zu ändern, gäbe eine „ResizeObserver loop“-Meldung
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => growToContent(el));
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [autoGrow]);
   return (
     <textarea
       ref={(el) => {
