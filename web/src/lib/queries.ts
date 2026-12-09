@@ -140,8 +140,11 @@ export async function patchSettings(patch: Partial<AppSettings>) {
   return s;
 }
 
+/** Gliederung, Manuskript und Romanliste neu laden; das Promise erfüllt sich, wenn die aktiven Abfragen neu geladen sind. */
 export function invalidateNovel(novelId: string) {
-  queryClient.invalidateQueries({ queryKey: keys.outline(novelId) });
-  queryClient.invalidateQueries({ queryKey: keys.manuscript(novelId) });
-  queryClient.invalidateQueries({ queryKey: keys.novels });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.outline(novelId) }),
+    queryClient.invalidateQueries({ queryKey: keys.manuscript(novelId) }),
+    queryClient.invalidateQueries({ queryKey: keys.novels }),
+  ]);
 }

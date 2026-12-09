@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type ReactNode } from 'react';
+import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Copy, Download, EyeOff, FileDown, FilePlus2, FileText, Square, SquareCheck, FolderPlus, GripVertical, Layers, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
 import type { Outline, OutlineAct, OutlineChapter, SceneMeta } from '@novelmaker/shared';
 import { api } from '../lib/api';
@@ -20,6 +20,8 @@ interface Drop {
   id: string;
   where: 'before' | 'after' | 'inside';
 }
+
+const route = (kind: Kind) => (kind === 'act' ? 'acts' : kind === 'chapter' ? 'chapters' : 'scenes');
 
 export function chapterLabel(ch: { title: string }, n: number) {
   return ch.title.trim() ? ch.title : t('Chapter {n}', { n });
@@ -91,7 +93,7 @@ export async function deleteOutlineItem(
   });
   if (!ok) return false;
   try {
-    await api.del(`/api/${kind === 'act' ? 'acts' : kind === 'chapter' ? 'chapters' : 'scenes'}/${id}`);
+    await api.del(`/api/${route(kind)}/${id}`);
   } catch (e) {
     toast.error(e);
     return false;
@@ -104,6 +106,41 @@ export async function deleteOutlineItem(
   invalidateNovel(novelId);
   for (const x of removed) queryClient.removeQueries({ queryKey: keys.scene(x.scene.id) });
   return true;
+}
+
+// ---------------------------------------------------------------- Anlegen und Umbenennen (Gliederungsbaum und Plan)
+
+/** Titel von Akt, Kapitel oder Szene setzen; leer = automatische Bezeichnung („Kapitel 3“). */
+export async function renameOutlineItem(novelId: string, kind: Kind, id: string, title: string) {
+  await api.patch(`/api/${route(kind)}/${id}`, { title: title.trim() });
+  await invalidateNovel(novelId);
+}
+
+/** Neue leere Szene im Kapitel, an Position index oder am Ende. Liefert ihre id (die Gliederung lädt im Hintergrund neu). */
+export async function createScene(novelId: string, chapterId: string, index?: number): Promise<string> {
+  const s = await api.post<{ id: string }>('/api/scenes', { chapterId, index });
+  void invalidateNovel(novelId);
+  return s.id;
+}
+
+/** Neues Kapitel mit einer leeren Szene im Akt, an Position index oder am Ende. Liefert es aus der neu geladenen Gliederung. */
+export async function createChapter(novelId: string, actId: string, index?: number): Promise<OutlineChapter | undefined> {
+  const { id } = await api.post<{ id: string }>('/api/chapters', { actId, index });
+  await invalidateNovel(novelId);
+  const o = queryClient.getQueryData<Outline>(keys.outline(novelId));
+  return o && findChapter(o, id);
+}
+
+/** Neuer Akt mit Kapitel und Szene; blendet Akte ein, falls sie ausgeblendet waren. Liefert ihn aus der neu geladenen Gliederung. */
+export async function createAct(outline: Outline, index?: number): Promise<OutlineAct | undefined> {
+  const novelId = outline.novel.id;
+  const { id } = await api.post<{ id: string }>('/api/acts', { novelId, index });
+  if (!visibility(outline).showActs) {
+    await api.patch(`/api/novels/${novelId}`, { settings: { showActs: true } });
+    void queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+  }
+  await invalidateNovel(novelId);
+  return queryClient.getQueryData<Outline>(keys.outline(novelId))?.acts.find((a) => a.id === id);
 }
 
 export function visibility(outline: Outline) {
@@ -218,30 +255,14 @@ export function OutlineTree({
     );
 
   // ------------------------------------------------------------ Aktionen
-  const rename = async (kind: Kind, id: string, title: string) => {
+  const rename = (kind: Kind, id: string, title: string) => {
     setRenaming(null);
-    await api.patch(`/api/${kind === 'act' ? 'acts' : kind === 'chapter' ? 'chapters' : 'scenes'}/${id}`, { title });
-    refresh();
+    renameOutlineItem(novelId, kind, id, title).catch(toast.error);
   };
-  const addScene = async (chapterId: string, index?: number) => {
-    const s = await api.post<{ id: string }>('/api/scenes', { chapterId, index });
-    refresh();
-    onOpenScene(s.id);
-  };
-  const addChapter = async (actId: string, index?: number) => {
-    await api.post('/api/chapters', { actId, index });
-    await queryClient.refetchQueries({ queryKey: keys.outline(novelId) });
-    const o = queryClient.getQueryData<Outline>(keys.outline(novelId));
-    const act = o?.acts.find((a) => a.id === actId);
-    const ch = index != null ? act?.chapters[index] : act?.chapters[act.chapters.length - 1];
-    if (ch?.scenes[0]) onOpenScene(ch.scenes[0].id);
-    refresh();
-  };
-  const addAct = async (index?: number) => {
-    await api.post('/api/acts', { novelId, index });
-    if (!showActs) await api.patch(`/api/novels/${novelId}`, { settings: { showActs: true } }).then(() => queryClient.invalidateQueries({ queryKey: keys.novel(novelId) }));
-    refresh();
-  };
+  const addScene = (chapterId: string, index?: number) => createScene(novelId, chapterId, index).then(onOpenScene, toast.error);
+  const addChapter = (actId: string, index?: number) =>
+    createChapter(novelId, actId, index).then((ch) => ch?.scenes[0] && onOpenScene(ch.scenes[0].id), toast.error);
+  const addAct = (index?: number) => createAct(outline, index).catch(toast.error);
   const remove = (kind: Kind, id: string) => deleteOutlineItem(outline, kind, id, { activeSceneId, onOpenScene });
   const toggleHidden = async (s: SceneMeta) => {
     await api.patch(`/api/scenes/${s.id}`, { hideFromAI: !s.hideFromAI });
@@ -537,20 +558,44 @@ function Row({
   );
 }
 
-function RenameInput({ initial, onDone, onCancel }: { initial: string; onDone: (title: string) => void; onCancel: () => void }) {
+/**
+ * Eingabefeld zum Umbenennen: Enter oder Verlassen übernimmt, Escape bricht ab.
+ * onDone kommt nur bei geändertem Titel, sonst onCancel – und beides nur einmal, auch wenn nach Enter noch ein Blur folgt.
+ */
+export function RenameInput({
+  initial,
+  onDone,
+  onCancel,
+  placeholder,
+  className,
+}: {
+  initial: string;
+  onDone: (title: string) => void;
+  onCancel: () => void;
+  placeholder?: string;
+  className?: string;
+}) {
   const [v, setV] = useState(initial);
+  const finished = useRef(false);
+  const finish = (save: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
+    if (save && v.trim() !== initial.trim()) onDone(v);
+    else onCancel();
+  };
   return (
     <Input
       autoFocus
       value={v}
+      placeholder={placeholder}
       onChange={(e) => setV(e.target.value)}
       onClick={(e) => e.stopPropagation()}
-      onBlur={() => onDone(v)}
+      onBlur={() => finish(true)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') onDone(v);
-        if (e.key === 'Escape') onCancel();
+        if (e.key === 'Enter') finish(true);
+        if (e.key === 'Escape') finish(false);
       }}
-      className="h-6 px-1.5 text-sm"
+      className={className ?? 'h-6 px-1.5 text-sm'}
     />
   );
 }

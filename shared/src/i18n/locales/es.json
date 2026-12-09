@@ -198,6 +198,7 @@
     "one": "Añadir {n} beat a una escena",
     "other": "Añadir {n} beats a una escena"
   },
+  "Add act": "Añadir acto",
   "Add chapter": "Añadir capítulo",
   "Add field": "Añadir campo",
   "Add model — search all loaded model lists…": "Añadir modelo: buscar en todas las listas de modelos cargadas…",
