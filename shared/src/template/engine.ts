@@ -1,6 +1,7 @@
 // Auswertung von Prompt-Templates.
 import { selectCodexEntries, type CodexSelection } from '../codex/context';
 import { CodexMatcher } from '../codex/matcher';
+import { changeFieldKey, type CodexHistoryItem } from '../codex/changes';
 // Achtung: RenderEnv hat eine eigene Methode t(de, en) für Prompt-Text in der Romansprache – tr() ist die UI-Übersetzung.
 import { t as tr, type Lang } from '../i18n';
 
@@ -650,6 +651,24 @@ export class RenderEnv {
       .join('\n\n* * *\n\n');
   }
 
+  /** Kodex-Änderungen als Liste: „- Kapitel 3: Kann zaubern.“, Felder als „Rang: Kernbildung“, Listen mit + / −. */
+  codexChangeLines(items: CodexHistoryItem[] | undefined): string {
+    return (items ?? [])
+      .map((it) => {
+        const loc = this.sceneLoc(it.sceneId);
+        const place = loc ? this.sceneLabel(loc) : it.label;
+        const key = changeFieldKey(it.target);
+        const name = key ?? (it.target === 'aliases' ? tr('Aliases', undefined, this.lang) : it.target === 'inclusion' ? '' : null);
+        if (name === '') return null; // Einbindung betrifft nur die Auswahl, nicht den Inhalt
+        const op = it.mode === 'addItem' || (it.target === 'aliases' && it.mode === 'add') ? '+ ' : it.mode === 'removeItem' || it.mode === 'remove' ? '− ' : '';
+        const text = it.mode === 'remove' && it.target !== 'aliases' ? '' : it.text.trim();
+        const body = name == null ? `${op === '− ' ? op : ''}${text}` : `${name}: ${op}${text}`.trim();
+        return `- ${place ? `${place}: ` : ''}${body}`;
+      })
+      .filter((x): x is string => !!x)
+      .join('\n');
+  }
+
   formatCodex(e: CodexEntry, style: ContextFormat): string {
     const tag = CODEX_TYPES.find((t) => t.value === e.type)?.xmlTag ?? 'entry';
     // Typ in der Sprache des Romans (Wörterbuch der Oberfläche)
@@ -807,5 +826,7 @@ export function renderPrompt(prompt: RenderablePrompt, data: PromptData): Render
     const v = env.inputValue(def.name);
     if (!isTruthy(v)) env.warn('warning', tr('Required field “{name}” is empty', { name: def.displayName ?? def.name }));
   }
-  return { messages: normalizeMessages(rendered), warnings: env.warnings, codex: env.codexSelection().items };
+  const counts = data.codexChangeCounts;
+  const codex = env.codexSelection().items.map((i) => (counts?.[i.id] ? { ...i, changes: counts[i.id] } : i));
+  return { messages: normalizeMessages(rendered), warnings: env.warnings, codex };
 }

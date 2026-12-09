@@ -31,6 +31,8 @@ export interface NovelSettings {
   summaryPrompts?: { scene?: string; chapter?: string; novel?: string };
   /** Neben dem Text angeheftete Kodex-Einträge und Szenen (Snippets haben ein eigenes Feld). */
   pins?: PinRef[];
+  /** Listenfelder im Kodex (LitRPG: Inventar, Fähigkeiten …), Kodex-Änderungen können einzelne Elemente hinzufügen/entfernen */
+  codexListFields?: boolean;
 }
 
 export interface PinRef {
@@ -92,6 +94,8 @@ export interface SceneMeta {
   labels: string[];
   wordCount: number;
   hideFromAI: boolean;
+  /** Rückblende: Kodex-Stand wie zu Beginn dieser Szene (statt an der eigenen Stelle der Geschichte) */
+  codexAsOfSceneId: string | null;
   updatedAt: string;
 }
 
@@ -148,6 +152,8 @@ export const codexTypeLabel = (type: string): string => {
 export interface CodexField {
   key: string;
   value: string;
+  /** Liste (kommagetrennt): Kodex-Änderungen können einzelne Elemente hinzufügen/entfernen (LitRPG: Inventar, Fähigkeiten …) */
+  list?: boolean;
 }
 
 export interface CodexEntry {
@@ -175,6 +181,61 @@ export interface CodexRelation {
   aId: string;
   bId: string;
   label: string;
+}
+
+// ---------------------------------------------------------------- Kodex-Änderungen (Fortschreibungen im Szenentext)
+
+/** add/replace/remove für Beschreibung, Feld, Aliase; addItem/removeItem nur für Listenfelder; Einbindung nur replace. */
+export type CodexChangeMode = 'add' | 'replace' | 'remove' | 'addItem' | 'removeItem';
+
+export interface CodexChangeTarget {
+  entryId: string;
+  /** 'description' | 'aliases' | 'inclusion' | 'field:<Schlüssel>' */
+  target: string;
+  mode: CodexChangeMode;
+  /** nur bei target 'inclusion' */
+  inclusion?: CodexInclusion;
+  /** automatisch vorgeschlagen (im Text erwähnt) und noch nicht von Hand geändert – verschwindet wieder, wenn die Erwähnung wegfällt */
+  auto?: boolean;
+}
+
+/** Block „Kodex-Änderung“ im Szenentext: ein Text, der ab dieser Stelle für alle Ziele gilt. */
+export interface CodexChangeBlock {
+  id: string;
+  text: string;
+  targets: CodexChangeTarget[];
+  /** im Text erwähnt, aber bewusst abgewählt (wird nicht wieder vorgeschlagen) */
+  excluded: string[];
+}
+
+/** Kodex-Änderung mit Fundstelle. */
+export interface CodexChangeRef extends CodexChangeBlock {
+  sceneId: string;
+  novelId: string;
+  /** z. B. „Kapitel 3, Szene 2“ bzw. „Band 1 · Kapitel 3“ */
+  label: string;
+  /** aus einem früheren Band der Serie (dort zählen nur Serien-Einträge, eine Band-Fassung beginnt neu) */
+  previousVolume: boolean;
+  /** Szene ist vor der KI verborgen – die Änderung zählt nicht */
+  ignored: boolean;
+}
+
+/** Alle Kodex-Änderungen eines Romans (mit früheren Bänden der Serie) in Erzählreihenfolge. */
+export interface CodexTimeline {
+  /** Szenen-IDs in Erzählreihenfolge, frühere Bände zuerst */
+  scenes: string[];
+  changes: CodexChangeRef[];
+  /** Rückblenden: Szene → Szene, zu deren Beginn der Kodex-Stand gilt */
+  asOf?: Record<string, string>;
+}
+
+/** Stand, für den der Kodex aufgelöst wird. Ohne Szene: Ende (alle Änderungen). */
+export interface CodexPosition {
+  sceneId?: string | null;
+  /** Blöcke dieser Szene, die schon gelten (z. B. vor dem Cursor, auch ungespeichert); ohne = alle Blöcke der Szene */
+  blocks?: CodexChangeBlock[] | null;
+  /** Stelle in der Erzählung, auch wenn die Szene eine Rückblende ist (z. B. Chat „Stand nach Szene …“) */
+  narrative?: boolean;
 }
 
 export interface Snippet {
@@ -428,6 +489,8 @@ export interface ChatThread {
   model: ModelRef | null;
   context: RefValue[];
   inputs: InputValues;
+  /** Kodex-Stand am Ende dieser Szene; null = Ende (alle Kodex-Änderungen) */
+  codexAsOfSceneId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -529,6 +592,10 @@ export interface GenerateRequest {
   sceneText?: string;
   inputs?: InputValues;
   pinnedCodexIds?: string[];
+  /** Kodex-Änderungen der aktuellen Szene vor dem Cursor (auch ungespeicherte); ohne = alle der Szene */
+  codexChanges?: CodexChangeBlock[];
+  /** Ohne aktuelle Szene (Chat): Kodex-Stand am Ende dieser Szene; ohne = Ende (alle Änderungen) */
+  codexAsOfSceneId?: string | null;
   chatThreadId?: string;
   chatHistory?: ChatMessageData[];
 }
@@ -545,6 +612,8 @@ export interface CodexContextItem {
   reason: 'always' | 'pov' | 'pinned' | 'mentioned' | 'previous-scene' | 'recursive';
   tokens: number;
   included: boolean;
+  /** so viele Kodex-Änderungen sind in den Stand eingeflossen */
+  changes?: number;
 }
 
 export interface PreviewResult {

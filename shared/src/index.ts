@@ -5,6 +5,8 @@ export * from './tokens';
 export * from './sentences';
 export * from './codex/matcher';
 export * from './codex/context';
+export * from './codex/changes';
+export * from './codex/suggest';
 export * from './template/parser';
 export * from './template/data';
 export * from './template/values';

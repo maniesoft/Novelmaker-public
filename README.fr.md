@@ -83,7 +83,7 @@ Un **beat** est un bloc d’instruction à l’intérieur de la scène. Vous cho
 
 <img src="docs/screenshots/slash-menu.png" alt="Menu de commandes après avoir tapé / dans une ligne vide : Beat, Note, Cadre, Continuer à écrire" width="560">
 
-Tapez `/` au début d’une ligne vide pour insérer un beat, une note ou un cadre, ou pour que l’IA continue à écrire à partir de là. La saisie filtre la liste (`/no` → Note).
+Tapez `/` au début d’une ligne vide pour insérer un beat, une note ou un cadre, ou pour que l’IA continue à écrire à partir de là. La saisie filtre la liste (`/no` → Note). **Modification du codex** (`/codex`) note ce qui change pour les entrées du codex à partir de cet endroit.
 
 ### Réécrire, raccourcir, développer
 
@@ -106,6 +106,18 @@ Personnages, lieux, objets, univers, intrigues secondaires, tomes et tout le res
 - **En cas de mention** (par défaut) : l’entrée est incluse dès que son nom ou un alias apparaît près du curseur.
 - **Toujours :** p. ex. un guide de style ou les règles du monde.
 - **Jamais :** seulement quand un prompt la demande explicitement, p. ex. une liste de mots interdits.
+
+### Modifications du codex au fil de l’histoire
+
+Personnages, lieux et intrigues secondaires changent au fil de l’histoire : la magie s’éveille au chapitre 3, un nouveau rang arrive au chapitre 20, l’épée est perdue au chapitre 50. Avec `/` → **Modification du codex**, vous le notez comme un bloc directement dans le texte, là où cela se produit. Cela vaut à partir de là, pas avant : quand vous écrivez ou révisez le chapitre 2, l’IA reçoit l’état du chapitre 2.
+
+- **Pour plusieurs entrées à la fois :** les entrées mentionnées dans le texte de la modification sont cochées automatiquement (« Anna et Ben se sont embrassés » → Anna *et* Ben). Les entrées décochées restent visibles (Clara ne reçoit pas la modification). En dessous, Novelmaker propose des entrées proches (personnage POV, paragraphe précédent).
+- **Ce qui change :** la description, un champ personnalisé (même nouveau), les alias ou l’inclusion ; chacun peut être ajouté, remplacé ou retiré. Avec les **champs liste** (paramètres du roman, pour le LitRPG : inventaire, compétences, titres), on ajoute ou retire des éléments un par un.
+- **Voir ce qui s’applique :** « État après » dans le bloc, « Évolution au fil de l’histoire » et « État à … » dans l’entrée du codex, la carte au survol (état exactement à cet endroit) et le nombre de modifications prises en compte dans l’onglet **IA**.
+- **Séries :** les modifications des tomes précédents restent valables dans les suivants. Une version du tome est le nouveau point de départ ; elle peut être créée à partir de l’état au début du tome.
+- **Retours en arrière et chat :** une scène peut recevoir l’état du codex d’une scène antérieure (panneau de scène → État du codex), un chat l’état après une scène choisie.
+- **Aide de l’IA :** dans le panneau de scène (onglet *Codex*), l’IA suggère ce qui a changé pour les entrées dans la scène. Seul ce que vous acceptez est appliqué. **Condenser avec l’IA** fusionne une description devenue trop longue en un texte concis (comme modification de remplacement à partir de cet endroit).
+- **Les intrigues secondaires** apparaissent dans le plan au fil du temps : dans quels chapitres elles avancent et où elles en sont à la fin.
 
 ### Voir ce que voit l’IA
 
@@ -219,14 +231,14 @@ Le serveur est nécessaire pour deux raisons : les navigateurs ne peuvent souve
 
 - **Série → Roman (tome) → Acte → Chapitre → Scène.** En interne, tous les niveaux existent toujours. L’interface masque le niveau des actes quand il n’y a qu’un seul acte, et le niveau des scènes quand un chapitre n’a qu’une seule scène.
 - **Le texte des scènes** est enregistré sous forme de document structuré (JSON ProseMirror), avec une copie en texte brut. Les beats, les notes masquées et les cadres sont des blocs du même document, mais ne font pas partie du manuscrit : ils ne sont ni comptés, ni exportés, ni envoyés à l’IA comme texte du récit.
-- **Les entrées du codex** se trouvent au niveau de la série (partagées par tous les tomes) ou au niveau du tome. Une entrée de tome portant le même nom prend le pas sur l’entrée de la série.
+- **Les entrées du codex** se trouvent au niveau de la série (partagées par tous les tomes) ou au niveau du tome. Une entrée de tome portant le même nom prend le pas sur l’entrée de la série. Les modifications du codex sont des blocs dans le texte de la scène ; l’état d’une entrée à chaque endroit découle de toutes les modifications précédentes.
 - Sont également enregistrés : les prompts (une version par langue d’interface), les fournisseurs, les collections de modèles, les chats, les extraits, les versions des scènes et le journal des générations.
 
 ### Ce qui se passe quand vous cliquez sur Générer
 
 1. Le navigateur envoie le prompt et le modèle à utiliser, vos options (p. ex. *Mots : 400*, contexte supplémentaire) et l’endroit où vous vous trouvez : scène, beat, position du curseur ou sélection.
 2. Le serveur rassemble ce que demandent les blocs du prompt, par exemple les informations sur le roman, le texte avant et après le curseur, la fin de la scène précédente, les résumés de toutes les scènes précédentes (« l’histoire jusqu’ici ») et le contexte que vous avez ajouté.
-3. **Sélection du codex :** il parcourt la scène et le beat à la recherche de noms et d’alias, ajoute les entrées réglées sur *toujours*, le personnage POV et les entrées épinglées, les classe par priorité (toujours > POV > épinglées > mentionnées > reste) et s’arrête au budget de tokens défini dans les paramètres du roman.
+3. **Sélection du codex :** il parcourt la scène et le beat à la recherche de noms et d’alias, ajoute les entrées réglées sur *toujours*, le personnage POV et les entrées épinglées, les classe par priorité (toujours > POV > épinglées > mentionnées > reste) et s’arrête au budget de tokens défini dans les paramètres du roman. Les entrées sont dans leur état à la position du curseur : toutes les modifications du codex des scènes précédentes et celles avant le curseur.
 4. **Rendu :** les blocs du prompt sont compilés en messages de chat (system / user / assistant), puis remplis par le moteur de templates.
 5. **Streaming :** Sauf si la collection de modèles fixe `max_tokens`, l’option *Mots* définit une limite pour la réponse visible (mots × facteur + marge). Novelmaker l’applique lui-même, la réflexion du modèle n’est donc pas comptée ; le fournisseur reçoit cette limite plus la réserve pour la réflexion comme `max_tokens`. La requête part vers le fournisseur, et la réponse revient au navigateur token par token.
 6. **Votre décision :** accepter, mettre de côté, régénérer ou rejeter. Chaque appel est journalisé avec les messages finaux, la réponse, les tokens, le coût et la durée.
@@ -298,7 +310,7 @@ Les expressions peuvent s’étendre sur plusieurs lignes. Dans `#if`, une valeu
 | Chapitre | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Acte | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Texte | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)` |
+| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Extraits | `snippet.get(title)`, `snippet.text(snippet)` |
 | Composition | `include("Component")`, `input("Name")`, `local("name", value?)` |
 | Listes et format | `without(list, list2)`, `join(list, separator?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |

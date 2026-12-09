@@ -6,6 +6,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { makeId, type CodexMatcher } from '@novelmaker/shared';
 import { BeatView } from './BeatView';
+import { CodexChangeView } from './CodexChangeView';
 import { FrameView } from './FrameView';
 import { NoteView } from './NoteView';
 import { locale, N_, t } from '../lib/i18n';
@@ -15,6 +16,10 @@ declare module '@tiptap/core' {
     novelBlocks: {
       insertBeat: (text?: string) => ReturnType;
       insertNote: () => ReturnType;
+    };
+    codexChange: {
+      /** Block „Kodex-Änderung“ hinter dem aktuellen Absatz einfügen */
+      insertCodexChange: () => ReturnType;
     };
     frame: {
       /** Markierten Text (genau ab/bis Markierung) in einen Rahmen legen */
@@ -117,7 +122,7 @@ export const Beat = Node.create({
       'Mod-Alt-b': () => this.editor.chain().insertBeat().focus().run(),
       'Mod-Alt-n': () => this.editor.chain().insertNote().focus().run(),
       Enter: () => {
-        if (inBlock(this.editor, 'beat') || inBlock(this.editor, 'hiddenNote')) return this.editor.commands.setHardBreak();
+        if (inBlock(this.editor, 'beat') || inBlock(this.editor, 'hiddenNote') || inBlock(this.editor, 'codexChange')) return this.editor.commands.setHardBreak();
         return false;
       },
       'Mod-Enter': () => {
@@ -135,14 +140,14 @@ export const Beat = Node.create({
   },
   addProseMirrorPlugins() {
     return [
-      // Beats brauchen eindeutige IDs; nach einem Beat/einer Notiz am Ende immer ein Absatz
+      // Beats und Kodex-Änderungen brauchen eindeutige IDs; nach einem Beat/einer Notiz am Ende immer ein Absatz
       new Plugin({
         appendTransaction: (_trs, _old, state) => {
           const seen = new Set<string>();
           let tr = state.tr;
           let changed = false;
           state.doc.descendants((node, pos) => {
-            if (node.type.name !== 'beat') return node.isBlock;
+            if (node.type.name !== 'beat' && node.type.name !== 'codexChange') return node.isBlock;
             const id = node.attrs.id as string | null;
             if (!id || seen.has(id)) {
               tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, id: makeId() });
@@ -151,7 +156,7 @@ export const Beat = Node.create({
             return false;
           });
           const last = tr.doc.lastChild;
-          if (last && (last.type.name === 'beat' || last.type.name === 'hiddenNote' || last.type.name === 'frame')) {
+          if (last && ['beat', 'hiddenNote', 'frame', 'codexChange'].includes(last.type.name)) {
             tr = tr.insert(tr.doc.content.size, state.schema.nodes.paragraph.create());
             changed = true;
           }
@@ -187,10 +192,61 @@ export const HiddenNote = Node.create({
   },
 });
 
+// ---------------------------------------------------------------- Kodex-Änderung (gilt ab dieser Stelle)
+
+const jsonAttr = (name: string) => ({
+  default: [],
+  parseHTML: (el: HTMLElement) => {
+    try {
+      const v = JSON.parse(el.getAttribute(name) ?? '[]');
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  },
+  renderHTML: (attrs: Record<string, unknown>) => ({ [name]: JSON.stringify(attrs[name.replace('data-', '')] ?? []) }),
+});
+
+export const CodexChange = Node.create({
+  name: 'codexChange',
+  group: 'block',
+  content: 'inline*',
+  defining: true,
+  isolating: true,
+  addAttributes() {
+    return {
+      id: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-id'),
+        renderHTML: (attrs) => ({ 'data-id': attrs.id }),
+      },
+      targets: jsonAttr('data-targets'),
+      excluded: jsonAttr('data-excluded'),
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'div[data-type="codex-change"]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'codex-change', class: 'change-node' }), 0];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(CodexChangeView);
+  },
+  addCommands() {
+    return {
+      insertCodexChange:
+        () =>
+        ({ tr, dispatch }) =>
+          dispatch ? insertBlock(tr, 'codexChange', { id: makeId(), targets: [], excluded: [] }) : true,
+    };
+  },
+});
+
 // ---------------------------------------------------------------- Rahmen (Varianten, Zwischenstände)
 
 /** Was in einem Rahmen stehen darf – alles außer weiteren Rahmen */
-const FRAME_CONTENT = '(paragraph | heading | blockquote | bulletList | orderedList | horizontalRule | beat | hiddenNote)+';
+const FRAME_CONTENT = '(paragraph | heading | blockquote | bulletList | orderedList | horizontalRule | beat | hiddenNote | codexChange)+';
 
 const frameAttrs = (attrs: Partial<FrameAttrs> = {}): FrameAttrs => ({ title: '', excluded: true, collapsed: false, ...attrs });
 
@@ -328,7 +384,7 @@ export function setCodexMatcher(editor: Editor, matcher: CodexMatcher | null) {
 
 // ---------------------------------------------------------------- Befehle mit „/“ am Zeilenanfang
 
-export type SlashCommandId = 'beat' | 'note' | 'frame' | 'continue';
+export type SlashCommandId = 'beat' | 'note' | 'codexChange' | 'frame' | 'continue';
 
 export interface SlashCommand {
   id: SlashCommandId;
@@ -342,6 +398,12 @@ export interface SlashCommand {
 export const SLASH_COMMANDS: SlashCommand[] = [
   { id: 'beat', label: N_('Beat'), hint: N_('Instruction for the AI · Ctrl+Shift+B'), keywords: ['beat', 'anweisung', 'ki', 'instruction', 'ai'] },
   { id: 'note', label: N_('Note'), hint: N_('Hidden, not sent to the AI · Ctrl+Alt+N'), keywords: ['notiz', 'note', 'kommentar', 'comment', 'hidden'] },
+  {
+    id: 'codexChange',
+    label: N_('Codex change'),
+    hint: N_('From here on, codex entries know something new'),
+    keywords: ['kodex', 'codex', 'änderung', 'fortschreibung', 'progression', 'addition', 'change', 'update'],
+  },
   {
     id: 'frame',
     label: N_('Frame'),
@@ -402,6 +464,7 @@ export function runSlashCommand(editor: Editor, id: SlashCommandId) {
   const range = { from: st.from, to: st.to };
   if (id === 'beat') return editor.chain().focus().deleteRange(range).insertBeat().run();
   if (id === 'note') return editor.chain().focus().deleteRange(range).insertNote().run();
+  if (id === 'codexChange') return editor.chain().focus().deleteRange(range).insertCodexChange().run();
   if (id === 'frame') return editor.chain().focus().deleteRange(range).insertFrame({ title: t('Variant · {date}', { date: frameStamp() }) }).run();
   editor.chain().focus().deleteRange(range).run();
   const opts = editor.extensionManager.extensions.find((e) => e.name === 'slashCommands')?.options as SlashOptions | undefined;

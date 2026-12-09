@@ -281,6 +281,12 @@ function SettingsForm({ novel }: { novel: Novel }) {
                 onChange={(v) => setSetting({ codexRecursive: v })}
                 label={t('Recursive: entries mentioned in included entries are included too (one level)')}
               />
+              <Checkbox
+                checked={!!n.settings.codexListFields}
+                onChange={(v) => setSetting({ codexListFields: v })}
+                label={t('List fields in the codex (LitRPG: inventory, skills, titles)')}
+                hint={t('Custom fields can be marked as a list; codex changes in the text can then add or remove single items.')}
+              />
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               {(['scene', 'chapter', 'novel'] as const).map((lvl) => (

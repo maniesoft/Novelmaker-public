@@ -63,6 +63,7 @@ export const rowToSceneMeta = (r: Row): SceneMeta => ({
   labels: parseJson(r.labels, []),
   wordCount: r.word_count,
   hideFromAI: !!r.hide_from_ai,
+  codexAsOfSceneId: r.codex_as_of ?? null,
   updatedAt: r.updated_at,
 });
 
@@ -72,7 +73,7 @@ export const rowToScene = (r: Row): Scene => ({
   text: r.text,
 });
 
-const SCENE_META_COLS = 'id, chapter_id, sort_order, title, summary, pov_character_id, pov_type, labels, word_count, hide_from_ai, updated_at';
+const SCENE_META_COLS = 'id, chapter_id, sort_order, title, summary, pov_character_id, pov_type, labels, word_count, hide_from_ai, codex_as_of, updated_at';
 
 // ---------------------------------------------------------------- Serien
 
@@ -355,6 +356,7 @@ const SCENE_SPEC = {
   povType: { col: 'pov_type' },
   labels: { col: 'labels', kind: 'json' as const },
   hideFromAI: { col: 'hide_from_ai', kind: 'bool' as const },
+  codexAsOfSceneId: { col: 'codex_as_of' },
 };
 
 export function updateScene(db: DB, id: string, patch: Partial<Scene>): SceneMeta {

@@ -83,7 +83,7 @@ Un **beat** es un bloque de instrucciones dentro de la escena. Eliges el prompt,
 
 <img src="docs/screenshots/slash-menu.png" alt="Menú de comandos tras escribir / en una línea vacía: Beat, Nota, Marco, Seguir escribiendo" width="560">
 
-Escribe `/` al principio de una línea vacía para insertar un beat, una nota o un marco, o para que la IA siga escribiendo desde ahí. Si sigues escribiendo, la lista se filtra (`/no` → Nota).
+Escribe `/` al principio de una línea vacía para insertar un beat, una nota o un marco, o para que la IA siga escribiendo desde ahí. Si sigues escribiendo, la lista se filtra (`/no` → Nota). **Cambio en el códice** (`/codex`) anota lo que cambia para las entradas del códice a partir de ese punto.
 
 ### Reescribir, acortar, ampliar
 
@@ -106,6 +106,18 @@ Personajes, lugares, objetos, trasfondo, subtramas, volúmenes y cualquier otra 
 - **Al mencionarse** (predeterminado): se incluye en cuanto su nombre o un alias aparece cerca del cursor.
 - **Siempre:** p. ej., una guía de estilo o las reglas del mundo.
 - **Nunca:** solo cuando un prompt la pide expresamente, p. ej., una lista de palabras prohibidas.
+
+### Cambios en el códice a lo largo de la historia
+
+Personajes, lugares y subtramas cambian a medida que avanza la historia: en el capítulo 3 despierta la magia, en el 20 llega un nuevo rango, en el 50 se pierde la espada. Con `/` → **Cambio en el códice** lo anotas como un bloque en el propio texto, donde ocurre. Vale a partir de ahí, no antes: si escribes o revisas el capítulo 2, la IA recibe el estado del capítulo 2.
+
+- **Para varias entradas a la vez:** las entradas mencionadas en el texto del cambio se marcan solas («Anna y Ben se han besado» → Anna *y* Ben). Las desmarcadas siguen visibles (Clara no recibe el cambio). Debajo, Novelmaker sugiere entradas cercanas (personaje POV, el párrafo anterior).
+- **Qué cambia:** la descripción, un campo propio (también uno nuevo), los alias o la inclusión; cada uno se puede añadir, reemplazar o quitar. Con los **campos de lista** (ajustes de la novela, para LitRPG: inventario, habilidades, títulos) se añaden o quitan elementos sueltos.
+- **Ver qué vale:** «Estado después» en el bloque, «Cambios a lo largo de la historia» y «Estado en …» en la entrada del códice, la tarjeta al pasar el ratón (estado justo en ese punto) y el número de cambios incluidos en la pestaña **IA**.
+- **Series:** los cambios de volúmenes anteriores siguen valiendo en los siguientes. Una versión del volumen es el nuevo punto de partida; se puede crear a partir del estado al comienzo del volumen.
+- **Flashbacks y chat:** una escena puede recibir el estado del códice de una escena anterior (panel de escena → Estado del códice), un chat el estado después de una escena elegida.
+- **Ayuda de la IA:** en el panel de la escena (pestaña *Códice*) la IA sugiere qué ha cambiado para las entradas en la escena. Solo se aplica lo que aceptas. **Condensar con IA** une una descripción que ha crecido demasiado en un texto conciso (como cambio de reemplazo a partir de ese punto).
+- **Las subtramas** aparecen en el plan a lo largo del tiempo: en qué capítulos avanzan y cómo están al final.
 
 ### Mira lo que ve la IA
 
@@ -219,14 +231,14 @@ El servidor hace falta por dos motivos: los navegadores a menudo no pueden acced
 
 - **Serie → Novela (volumen) → Acto → Capítulo → Escena.** Internamente siempre existen todos los niveles. La interfaz oculta el nivel de acto cuando solo hay un acto, y el nivel de escena cuando un capítulo tiene una sola escena.
 - **El texto de las escenas** se guarda como documento estructurado (JSON de ProseMirror) más una copia en texto plano. Los beats, las notas ocultas y los marcos son bloques del mismo documento, pero no forman parte del manuscrito: no se cuentan, no se exportan y no se envían a la IA como texto de la historia.
-- **Las entradas del códice** están a nivel de serie (compartidas por todos los volúmenes) o a nivel de volumen. Una entrada de volumen con el mismo nombre prevalece sobre la de la serie.
+- **Las entradas del códice** están a nivel de serie (compartidas por todos los volúmenes) o a nivel de volumen. Una entrada de volumen con el mismo nombre prevalece sobre la de la serie. Los cambios en el códice son bloques en el texto de la escena; el estado de una entrada en cada punto resulta de todos los cambios anteriores.
 - También se guardan: prompts (una versión por idioma de la interfaz), proveedores, colecciones de modelos, chats, fragmentos, versiones de escenas y el registro de generaciones.
 
 ### Qué pasa al hacer clic en Generar
 
 1. El navegador envía qué prompt y qué modelo usar, tus opciones (p. ej., *Palabras: 400*, contexto adicional) y dónde estás: escena, beat, posición del cursor o selección.
 2. El servidor reúne lo que piden los bloques del prompt, por ejemplo, los datos de la novela, el texto antes y después del cursor, el final de la escena anterior, los resúmenes de todas las escenas anteriores («historia hasta ahora») y cualquier contexto que hayas añadido.
-3. **Selección del códice:** busca nombres y alias en la escena y en el beat, añade las entradas configuradas como *siempre*, el personaje POV y las entradas ancladas, las ordena por prioridad (siempre > POV > anclado > mencionado > resto) y se detiene al llegar al presupuesto de tokens fijado en los ajustes de la novela.
+3. **Selección del códice:** busca nombres y alias en la escena y en el beat, añade las entradas configuradas como *siempre*, el personaje POV y las entradas ancladas, las ordena por prioridad (siempre > POV > anclado > mencionado > resto) y se detiene al llegar al presupuesto de tokens fijado en los ajustes de la novela. Las entradas tienen el estado en la posición del cursor: todos los cambios en el códice de escenas anteriores y los anteriores al cursor.
 4. **Renderizado:** los bloques del prompt se compilan en mensajes de chat (system / user / assistant) y el motor de plantillas los rellena.
 5. **Streaming:** Salvo que la colección de modelos fije `max_tokens`, la opción *Palabras* define un límite para la respuesta visible (palabras × factor + margen). Novelmaker lo aplica por sí mismo, así que el razonamiento del modelo no cuenta; el proveedor recibe ese límite más la reserva para el razonamiento como `max_tokens`. La petición va al proveedor y la respuesta vuelve al navegador token a token.
 6. **Tu decisión:** aplicar, guardar aparte, volver a generar o descartar. Cada llamada queda registrada con los mensajes finales, la respuesta, los tokens, el coste y la duración.
@@ -298,7 +310,7 @@ Las expresiones pueden ocupar varias líneas. En `#if`, un valor es verdadero si
 | Capítulo | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Acto | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Texto | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Códice | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)` |
+| Códice | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Fragmentos | `snippet.get(title)`, `snippet.text(snippet)` |
 | Composición | `include("Component")`, `input("Name")`, `local("name", value?)` |
 | Listas y formato | `without(list, list2)`, `join(list, separator?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |

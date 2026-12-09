@@ -1,4 +1,5 @@
 // Daten, gegen die ein Prompt gerendert wird. Der Server baut sie aus der Datenbank.
+import type { CodexHistory } from '../codex/changes';
 import type {
   ChatMessageData,
   CodexEntry,
@@ -63,6 +64,10 @@ export interface PromptData {
   selection: string;
   inputs: InputValues;
   pinnedCodexIds: string[];
+  /** Kodex-Änderungen, die in den Stand der Einträge eingeflossen sind (Eintrags-ID → Anzahl; nur zur Anzeige) */
+  codexChangeCounts?: Record<string, number>;
+  /** Kodex-Änderungen je Eintrag bis zur Stelle und danach (codex.history / codex.upcoming) */
+  codexHistory?: CodexHistory;
   chat?: { history: ChatMessageData[]; message: string };
 }
 

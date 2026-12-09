@@ -3,22 +3,26 @@ import { createPortal } from 'react-dom';
 import { BubbleMenu, EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
-import { Bold, Italic, Minimize2, Maximize2, Pencil, PenLine, Pin, PinOff, Sparkles, SquareDashed, StickyNote, Wand2, Zap } from 'lucide-react';
-import { CodexMatcher, codexTypeLabel, effectiveCodex, countWords, docToPlainText, novelLangCode, type CodexEntry, type PMDoc } from '@novelmaker/shared';
-import { useCodex, useNovel } from '../lib/queries';
+import { Bold, Italic, Milestone, Minimize2, Maximize2, Pencil, PenLine, Pin, PinOff, Sparkles, SquareDashed, StickyNote, Wand2, Zap } from 'lucide-react';
+import { CodexMatcher, codexTypeLabel, countWords, docToPlainText, novelLangCode, type CodexEntry, type PMDoc } from '@novelmaker/shared';
+import { useNovel } from '../lib/queries';
+import { resolveCodex, useCodexBase } from '../lib/codexState';
 import { toast, useUi } from '../lib/store';
 import { Badge, cn, IconButton } from '../components/ui';
-import { Beat, CodexHighlight, FocusBlock, Frame, frameStamp, HiddenNote, runSlashCommand, setCodexMatcher, setSlashIndex, SlashCommands, slashKey, type SlashCommandId } from './extensions';
-import { registerSaver, SceneSaver, SceneScopeContext, useActiveEditor } from './scope';
+import { Beat, CodexChange, CodexHighlight, FocusBlock, Frame, frameStamp, HiddenNote, runSlashCommand, setCodexMatcher, setSlashIndex, SlashCommands, slashKey, type SlashCommandId } from './extensions';
+import { codexChangesBefore, registerLiveEditor, registerSaver, SceneSaver, SceneScopeContext, useActiveEditor } from './scope';
 import { useContinue, useRewrite } from './RewritePanel';
 import { openCodexModal } from '../components/CodexModal';
 import { isPinned, togglePin, usePins } from '../lib/pins';
-import { t } from '../lib/i18n';
+import { t, tn } from '../lib/i18n';
 
-export function useCodexMatcher(novelId: string) {
-  const { data } = useCodex(novelId);
-  // Band-Fassungen ersetzen gleichnamige Serien-Einträge (wie im Prompt)
-  return useMemo(() => (data ? new CodexMatcher(effectiveCodex(data.entries).entries) : null), [data]);
+/**
+ * Erkennung der Kodex-Einträge im Text: wie im Prompt ersetzen Band-Fassungen gleichnamige Serien-Einträge,
+ * und mit Szene gilt der Stand am Ende der Szene (z. B. später dazugekommene Aliase).
+ */
+export function useCodexMatcher(novelId: string, sceneId?: string) {
+  const base = useCodexBase(novelId);
+  return useMemo(() => (base ? new CodexMatcher(sceneId ? resolveCodex(base, sceneId).entries : base.entries) : null), [base, sceneId]);
 }
 
 /** Attribute des Editor-Elements; `lang` = Sprache des Romans (für die Rechtschreibprüfung) */
@@ -36,7 +40,7 @@ interface Props {
 
 export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, placeholder, className }: Props) {
   const saver = useMemo(() => new SceneSaver(sceneId, novelId, content), [sceneId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const matcher = useCodexMatcher(novelId);
+  const matcher = useCodexMatcher(novelId, sceneId);
   const { data: novel } = useNovel(novelId);
   const lang = novelLangCode(novel?.language);
   const setActive = useActiveEditor((s) => s.set);
@@ -51,6 +55,7 @@ export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, pla
         Placeholder.configure({ placeholder: placeholder ?? t('Start writing… (“/” at the start of a line or Ctrl+Shift+B inserts a beat)') }),
         Beat,
         HiddenNote,
+        CodexChange,
         Frame,
         CodexHighlight,
         FocusBlock,
@@ -78,6 +83,8 @@ export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, pla
     if (editor && !editor.isDestroyed) setCodexMatcher(editor, matcher);
   }, [editor, matcher]);
 
+  useEffect(() => (editor ? registerLiveEditor(sceneId, editor) : undefined), [editor, sceneId]);
+
   // Sprache des Romans kann nach dem Anlegen des Editors geladen werden oder sich ändern
   useEffect(() => {
     if (!editor || editor.isDestroyed || editor.view.dom.getAttribute('lang') === lang) return;
@@ -102,7 +109,7 @@ export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, pla
       <div className={cn('relative', className)}>
         <EditorContent editor={editor} />
         {editor && <SelectionMenu editor={editor} sceneId={sceneId} novelId={novelId} />}
-        {editor && <CodexHover editor={editor} novelId={novelId} />}
+        {editor && <CodexHover editor={editor} novelId={novelId} sceneId={sceneId} />}
         {editor && <SlashMenu editor={editor} />}
       </div>
     </SceneScopeContext.Provider>
@@ -202,6 +209,7 @@ function MenuBtn({ icon, children, onClick, title }: { icon: React.ReactNode; ch
 const SLASH_ICON: Record<SlashCommandId, React.ReactNode> = {
   beat: <Zap className="size-4 text-amber-600" />,
   note: <StickyNote className="size-4 text-sky-600" />,
+  codexChange: <Milestone className="size-4 text-emerald-600" />,
   frame: <SquareDashed className="size-4 text-violet-600" />,
   continue: <Sparkles className="size-4 text-stone-500" />,
 };
@@ -263,13 +271,13 @@ function SlashMenu({ editor }: { editor: Editor }) {
 
 // ---------------------------------------------------------------- Kodex-Karte beim Drüberfahren
 
-function CodexHover({ editor, novelId }: { editor: Editor; novelId: string }) {
-  const { data } = useCodex(novelId);
+function CodexHover({ editor, novelId, sceneId }: { editor: Editor; novelId: string; sceneId: string }) {
+  const base = useCodexBase(novelId);
   const showMentions = useUi((s) => s.showMentions);
   const pins = usePins(novelId);
-  const [hover, setHover] = useState<{ entry: CodexEntry; rect: DOMRect } | null>(null);
+  const [hover, setHover] = useState<{ entry: CodexEntry; rect: DOMRect; changes: number } | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const byId = useMemo(() => new Map((data?.entries ?? []).map((e) => [e.id, e])), [data]);
+  const byId = useMemo(() => new Map((base?.all ?? []).map((e) => [e.id, e])), [base]);
 
   useEffect(() => {
     const dom = editor.view.dom;
@@ -277,10 +285,19 @@ function CodexHover({ editor, novelId }: { editor: Editor; novelId: string }) {
       if (!showMentions) return;
       const el = (e.target as HTMLElement).closest?.('.codex-mention') as HTMLElement | null;
       if (!el) return;
-      const entry = byId.get(el.dataset.codexId ?? '');
-      if (!entry) return;
+      const id = el.dataset.codexId ?? '';
+      if (!byId.has(id) || !base) return;
       if (hideTimer.current) clearTimeout(hideTimer.current);
-      setHover({ entry, rect: el.getBoundingClientRect() });
+      // Stand an dieser Stelle: Kodex-Änderungen davor (frühere Szenen und in dieser Szene vor der Erwähnung)
+      let at: number | undefined;
+      try {
+        at = editor.view.posAtDOM(el, 0);
+      } catch {
+        at = undefined;
+      }
+      const resolved = resolveCodex(base, sceneId, codexChangesBefore(editor, at));
+      const entry = resolved.entries.find((e) => e.id === id) ?? byId.get(id)!;
+      setHover({ entry, rect: el.getBoundingClientRect(), changes: resolved.applied[id] ?? 0 });
     };
     const out = (e: MouseEvent) => {
       if ((e.target as HTMLElement).closest?.('.codex-mention')) {
@@ -305,10 +322,10 @@ function CodexHover({ editor, novelId }: { editor: Editor; novelId: string }) {
       dom.removeEventListener('mouseout', out);
       dom.removeEventListener('click', click);
     };
-  }, [editor, byId, showMentions, novelId]);
+  }, [editor, byId, base, showMentions, novelId, sceneId]);
 
   if (!hover) return null;
-  const { entry, rect } = hover;
+  const { entry, rect, changes } = hover;
   const type = codexTypeLabel(entry.type);
   const top = rect.bottom + 6 + 260 > window.innerHeight ? rect.top - 6 - 260 : rect.bottom + 6;
   return createPortal(
@@ -326,6 +343,11 @@ function CodexHover({ editor, novelId }: { editor: Editor; novelId: string }) {
         <Badge tone="amber">{type}</Badge>
       </div>
       <p className="mt-2 line-clamp-6 text-sm whitespace-pre-wrap text-stone-600 dark:text-stone-300">{entry.description || <i>{t('No description.')}</i>}</p>
+      {changes > 0 && (
+        <div className="mt-1 flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+          <Milestone className="size-3" /> {tn(changes, 'State at this point · {n} codex change', 'State at this point · {n} codex changes')}
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-3 text-xs font-medium">
         <button
           type="button"

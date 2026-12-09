@@ -24,7 +24,7 @@ import { SceneEditor } from '../editor/SceneEditor';
 import { ContinuePanel, RewritePanel, useContinue } from '../editor/RewritePanel';
 import { useActiveEditor, useSaveState } from '../editor/scope';
 import { OutlineTree, chapterLabel, sceneLabel, visibility } from './OutlineTree';
-import { ScenePanel, ScenePovChip } from './ScenePanel';
+import { SceneCodexStateChip, ScenePanel, ScenePovChip } from './ScenePanel';
 import { PinMenu, PinnedPanel, usePinnedItems } from '../components/Pinned';
 import { t, tn } from '../lib/i18n';
 
@@ -156,7 +156,10 @@ function SingleScene({ outline, sceneId, onWords }: { outline: Outline; sceneId:
           <div className="text-xs font-semibold tracking-wide text-stone-400 uppercase">{chapterLabel(loc.chapter, loc.chapterNo)}</div>
           {showScenesFor(loc.chapter) && <div className="text-sm text-stone-500">{sceneLabel(loc.scene, loc.index + 1)}</div>}
         </div>
-        <ScenePovChip novelId={outline.novel.id} sceneId={scene.id} className="min-w-0" />
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <SceneCodexStateChip novelId={outline.novel.id} sceneId={scene.id} />
+          <ScenePovChip novelId={outline.novel.id} sceneId={scene.id} className="min-w-0" />
+        </div>
       </div>
       <SceneEditor key={`${scene.id}:${scene.updatedAt}`} novelId={outline.novel.id} sceneId={scene.id} content={scene.content} autoFocus onWords={onWords} />
     </div>
@@ -186,7 +189,8 @@ function ManuscriptView({ novelId, onWords }: { novelId: string; onWords: (w: { 
                   <div key={s.id} id={`scene-${s.id}`} className="group/scene scroll-mt-4">
                     {i > 0 && <div className="my-8 text-center tracking-[0.5em] text-stone-400">* * *</div>}
                     {/* abweichende Perspektive immer sichtbar, sonst beim Drüberfahren */}
-                    <div className="mb-1 flex justify-end">
+                    <div className="mb-1 flex justify-end gap-1.5">
+                      <SceneCodexStateChip novelId={novelId} sceneId={s.id} />
                       <ScenePovChip novelId={novelId} sceneId={s.id} subtle />
                     </div>
                     {scenes[s.id] && <LazyScene novelId={novelId} scene={s} content={scenes[s.id].content} onWords={(w) => onWords({ sceneId: s.id, words: w })} />}

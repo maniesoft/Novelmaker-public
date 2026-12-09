@@ -16,6 +16,7 @@ interface SendBody {
   model?: ModelRef | null;
   inputs?: InputValues;
   context?: RefValue[];
+  codexAsOfSceneId?: string | null;
   /** Letzte Antwort neu erzeugen */
   regenerate?: boolean;
   params?: Record<string, unknown>;
@@ -49,6 +50,7 @@ export function registerChatRoutes(app: FastifyInstance, { db }: AppContext) {
     if (body.model !== undefined) patch.model = body.model;
     if (body.inputs !== undefined) patch.inputs = body.inputs;
     if (body.context !== undefined) patch.context = body.context;
+    if (body.codexAsOfSceneId !== undefined) patch.codexAsOfSceneId = body.codexAsOfSceneId;
     if (Object.keys(patch).length) thread = Ch.updateThread(db, thread.id, patch);
     const model = thread.model;
     const promptId = thread.promptId;
@@ -81,6 +83,7 @@ export function registerChatRoutes(app: FastifyInstance, { db }: AppContext) {
       message: content,
       inputs: thread.inputs,
       context: thread.context,
+      codexAsOfSceneId: thread.codexAsOfSceneId,
       chatHistory: history,
     });
     const { params, outputLimit } = buildParams(db, model, prep, body.params);

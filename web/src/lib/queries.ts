@@ -5,6 +5,7 @@ import type {
   ChatThread,
   CodexEntry,
   CodexRelation,
+  CodexTimeline,
   GenerationLog,
   JobInfo,
   ModelCollection,
@@ -36,6 +37,7 @@ export const keys = {
   scene: (id: string) => ['scene', id] as const,
   snapshots: (id: string) => ['snapshots', id] as const,
   codex: (novelId: string) => ['codex', novelId] as const,
+  codexTimeline: (novelId: string) => ['codexTimeline', novelId] as const,
   snippets: (novelId: string) => ['snippets', novelId] as const,
   prompts: ['prompts'] as const,
   providers: ['providers'] as const,
@@ -110,6 +112,14 @@ export const useCodex = (novelId: string | undefined) =>
     enabled: !!novelId,
   });
 
+/** Kodex-Änderungen aus den Szenentexten (gespeicherter Stand, mit früheren Bänden) */
+export const useCodexTimeline = (novelId: string | undefined) =>
+  useQuery({
+    queryKey: keys.codexTimeline(novelId ?? ''),
+    queryFn: () => api.get<CodexTimeline>(`/api/novels/${novelId}/codex-changes`),
+    enabled: !!novelId,
+  });
+
 export const useSnippets = (novelId: string | undefined) =>
   useQuery({ queryKey: keys.snippets(novelId ?? ''), queryFn: () => api.get<Snippet[]>(`/api/novels/${novelId}/snippets`), enabled: !!novelId });
 
@@ -146,5 +156,7 @@ export function invalidateNovel(novelId: string) {
     queryClient.invalidateQueries({ queryKey: keys.outline(novelId) }),
     queryClient.invalidateQueries({ queryKey: keys.manuscript(novelId) }),
     queryClient.invalidateQueries({ queryKey: keys.novels }),
+    // Reihenfolge der Szenen bestimmt, ab wo Kodex-Änderungen gelten
+    queryClient.invalidateQueries({ queryKey: keys.codexTimeline(novelId) }),
   ]);
 }

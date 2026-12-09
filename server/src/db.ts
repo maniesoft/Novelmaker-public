@@ -269,6 +269,9 @@ function migrate(db: DB) {
        SELECT id, 'de', name, description, messages, inputs, blocks, updated_at FROM prompts`,
     );
   }
+  // Kodex-Stand: Rückblenden (Szene) und Chats
+  if (!hasColumn('scenes', 'codex_as_of')) db.exec('ALTER TABLE scenes ADD COLUMN codex_as_of TEXT');
+  if (!hasColumn('chat_threads', 'codex_as_of')) db.exec('ALTER TABLE chat_threads ADD COLUMN codex_as_of TEXT');
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version < 2) db.pragma('user_version = 2');
 }

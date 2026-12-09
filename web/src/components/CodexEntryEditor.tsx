@@ -1,12 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link2, Pin, PinOff, Plus, Trash2, X } from 'lucide-react';
-import { CODEX_TYPES, codexTypeLabel, type CodexEntry, type CodexInclusion, type CodexType } from '@novelmaker/shared';
+import { Check, Copy, Link2, List, Milestone, Pin, PinOff, Plus, Sparkles, Square, Trash2, X } from 'lucide-react';
+import {
+  applyCodexChanges,
+  changesForEntry,
+  CODEX_TYPES,
+  codexTypeLabel,
+  type CodexChangeRef,
+  type CodexChangeTarget,
+  type CodexEntry,
+  type CodexInclusion,
+  type CodexType,
+  type ModelRef,
+} from '@novelmaker/shared';
+import { insertCodexChangeInScene, useCodexBase, useListFields } from '../lib/codexState';
+import { CostLine, ModelPicker, useLastSelection, useTouched } from './ai';
+import { EntryState, MODE_LABEL, targetLabel } from '../editor/CodexChangeView';
 import { api } from '../lib/api';
-import { t } from '../lib/i18n';
-import { keys, queryClient } from '../lib/queries';
+import { t, tn } from '../lib/i18n';
+import { keys, patchSettings, queryClient } from '../lib/queries';
 import { isPinned, togglePin, usePins } from '../lib/pins';
 import { toast } from '../lib/store';
-import { Button, Checkbox, cn, confirmDialog, Field, Input, Select, Spinner, Textarea } from './ui';
+import { Badge, Button, Checkbox, cn, confirmDialog, Field, Input, Select, Spinner, Textarea } from './ui';
 
 export interface CodexEntryEditorProps {
   entry: CodexEntry;
@@ -111,6 +125,7 @@ export function CodexEntryEditor({ entry, all, novelId, inSeries, relations, onO
 
   const pins = usePins(novelId);
   const pinned = isPinned(pins, 'codex', entry.id);
+  const listFields = useListFields(novelId);
 
   return (
     <div className={cn('mx-auto max-w-3xl space-y-5', compact ? 'p-0' : 'p-6')}>
@@ -154,7 +169,20 @@ export function CodexEntryEditor({ entry, all, novelId, inSeries, relations, onO
           {e.fields.map((f, i) => (
             <div key={i} className="flex gap-2">
               <Input value={f.key} placeholder={t('Field')} className="w-40" onChange={(ev) => update({ fields: e.fields.map((x, j) => (j === i ? { ...x, key: ev.target.value } : x)) })} />
-              <Input value={f.value} placeholder={t('Value')} onChange={(ev) => update({ fields: e.fields.map((x, j) => (j === i ? { ...x, value: ev.target.value } : x)) })} />
+              <Input
+                value={f.value}
+                placeholder={listFields && f.list ? t('Items, comma-separated') : t('Value')}
+                onChange={(ev) => update({ fields: e.fields.map((x, j) => (j === i ? { ...x, value: ev.target.value } : x)) })}
+              />
+              {listFields && (
+                <Button
+                  variant="ghost"
+                  className={cn(f.list && 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200')}
+                  icon={<List className="size-4" />}
+                  title={f.list ? t('List field: codex changes add or remove single items — click to make it a normal field') : t('Make this a list field (inventory, skills …)')}
+                  onClick={() => update({ fields: e.fields.map((x, j) => (j === i ? { ...x, list: !x.list || undefined } : x)) }, true)}
+                />
+              )}
               <Button variant="ghost" icon={<X className="size-4" />} onClick={() => update({ fields: e.fields.filter((_, j) => j !== i) }, true)} />
             </div>
           ))}
@@ -163,6 +191,8 @@ export function CodexEntryEditor({ entry, all, novelId, inSeries, relations, onO
           </Button>
         </div>
       </div>
+
+      <EntryHistory entry={e} novelId={novelId} inSeries={inSeries} onOpenScene={onOpenScene} onOpenEntry={onOpenEntry} />
 
       <div className="grid gap-4 rounded-lg border border-stone-200 p-4 sm:grid-cols-2 dark:border-stone-800">
         <div>
@@ -272,6 +302,204 @@ export function CodexEntryEditor({ entry, all, novelId, inSeries, relations, onO
           <div className="text-sm text-stone-500">{e.inclusion === 'never' ? t('Entries set to “never” aren’t searched for in the text.') : t('Not mentioned anywhere yet.')}</div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Kodex-Änderungen im Text, die diesen Eintrag betreffen, und sein Stand an jeder dieser Stellen. */
+function EntryHistory({
+  entry,
+  novelId,
+  inSeries,
+  onOpenScene,
+  onOpenEntry,
+}: {
+  entry: CodexEntry;
+  novelId: string;
+  inSeries: boolean;
+  onOpenScene: (sceneId: string) => void;
+  onOpenEntry: (id: string) => void;
+}) {
+  const base = useCodexBase(novelId);
+  // Index der Änderung, nach der der Stand gezeigt wird; -1 = Grundeintrag, null = nach der letzten
+  const [at, setAt] = useState<number | null>(null);
+  const mine = useMemo(() => (base?.timeline ? changesForEntry(base.timeline, entry.id, base.redirect) : []), [base, entry.id]);
+  const idx = at == null ? mine.length - 1 : Math.min(at, mine.length - 1);
+  const state = useMemo(() => {
+    if (!base) return entry;
+    const upTo = mine.slice(0, idx + 1).filter((c) => !c.ignored);
+    return applyCodexChanges([entry], upTo.map((c) => ({ block: c, previousVolume: c.previousVolume })), base.redirect).entries[0];
+  }, [base, mine, idx, entry]);
+  /** Ziele einer Änderung, die diesen Eintrag betreffen (wie beim Auflösen mit Band-Fassungen) */
+  const mineTargets = (targets: CodexChangeTarget[], previous: boolean) =>
+    targets.filter((x) => {
+      const to = base?.redirect.get(x.entryId);
+      return !(to && previous) && (to ?? x.entryId) === entry.id;
+    });
+  const selected = idx >= 0 ? mine[idx] : null;
+  // Serien-Eintrag mit Änderungen aus früheren Bänden, noch ohne Band-Fassung in diesem Band
+  const previous = mine.filter((c) => c.previousVolume && !c.ignored);
+  const canMakeVolumeVersion = inSeries && !entry.novelId && previous.length > 0 && !base?.redirect.has(entry.id);
+  const makeVolumeVersion = async () => {
+    if (!base) return;
+    const ok = await confirmDialog({
+      title: t('Create a volume version of “{name}”?', { name: entry.name }),
+      message: t(
+        'This volume gets its own copy of the entry, as it stands at the start of this volume (the {n} codex changes from earlier volumes are included). From then on it is the starting point for this volume; earlier volumes keep the series entry.',
+        { n: previous.length },
+      ),
+    });
+    if (!ok) return;
+    const start = applyCodexChanges([entry], previous.map((c) => ({ block: c, previousVolume: c.previousVolume }))).entries[0];
+    try {
+      const created = await api.post<CodexEntry>(`/api/novels/${novelId}/codex`, {
+        type: start.type,
+        name: start.name,
+        aliases: start.aliases,
+        description: start.description,
+        notes: start.notes,
+        tags: start.tags,
+        fields: start.fields,
+        inclusion: start.inclusion,
+        caseSensitive: start.caseSensitive,
+        color: start.color,
+      });
+      await queryClient.invalidateQueries({ queryKey: keys.codex(novelId) });
+      onOpenEntry(created.id);
+    } catch (err) {
+      toast.error(err);
+    }
+  };
+  if (!base?.timeline) return null;
+  return (
+    <div>
+      <div className="mb-1 text-xs font-medium text-stone-600 dark:text-stone-400">{t('Changes in the story')}</div>
+      {!mine.length ? (
+        <div className="text-sm text-stone-500">{t('None yet. In the text, “/” → Codex change changes this entry from that point on.')}</div>
+      ) : (
+        <div className="space-y-3 rounded-lg border border-emerald-200 p-3 dark:border-emerald-900">
+          <ol className="space-y-1.5">
+            {mine.map((c, i) => (
+              <li key={`${c.sceneId}:${c.id}:${i}`} className={cn('text-sm', c.ignored && 'opacity-60', i > idx && 'opacity-50')}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Milestone className="size-3.5 text-emerald-600" />
+                  {c.novelId === novelId ? (
+                    <button type="button" className="font-medium hover:underline" onClick={() => onOpenScene(c.sceneId)} title={t('Go to this point in the text')}>
+                      {c.label}
+                    </button>
+                  ) : (
+                    <span className="font-medium">{c.label}</span>
+                  )}
+                  <span className="text-xs text-emerald-700 dark:text-emerald-400">
+                    {mineTargets(c.targets, c.previousVolume)
+                      .map((x) => `${targetLabel(x.target)} · ${t(MODE_LABEL[x.mode])}`)
+                      .join(' | ')}
+                  </span>
+                  {c.ignored && <Badge>{t('hidden from the AI — doesn’t count')}</Badge>}
+                </div>
+                <div className="ml-5 line-clamp-3 whitespace-pre-wrap text-stone-600 dark:text-stone-300">{c.text || <i className="text-stone-400">{t('(empty)')}</i>}</div>
+              </li>
+            ))}
+          </ol>
+          <div>
+            <div className="mb-1 flex items-center gap-2">
+              <span className="text-xs font-medium text-stone-600 dark:text-stone-400">{t('State at')}</span>
+              <Select value={String(idx)} onChange={(ev) => setAt(Number(ev.target.value))} className="w-auto max-w-80">
+                <option value="-1">{t('Start (base entry, no changes)')}</option>
+                {mine.map((c, i) => (
+                  <option key={`${c.id}:${i}`} value={i}>
+                    {t('After {place}', { place: `${c.label} – „${c.text.length > 40 ? `${c.text.slice(0, 39).trimEnd()}…` : c.text}“` })}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <EntryState entry={state} />
+            {selected && !selected.ignored && state.description.trim() && (
+              <CondensePanel key={`${selected.sceneId}:${selected.id}`} entry={entry} novelId={novelId} change={selected} description={state.description} onDone={() => setAt(null)} />
+            )}
+            {canMakeVolumeVersion && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button size="xs" icon={<Copy className="size-3" />} onClick={() => void makeVolumeVersion()}>
+                  {t('Use the state at the start of this volume as a volume version')}
+                </Button>
+                <span className="text-xs text-stone-500">{tn(previous.length, 'includes {n} change from earlier volumes', 'includes {n} changes from earlier volumes')}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** KI fasst die Beschreibung im gewählten Stand zusammen; das Ergebnis kommt als Ersetzen-Änderung hinter diese Stelle. */
+function CondensePanel({ entry, novelId, change, description, onDone }: { entry: CodexEntry; novelId: string; change: CodexChangeRef; description: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const last = useLastSelection('codexCondense', []);
+  const [model, setModel] = useTouched<ModelRef | null>(last.model);
+  const [running, setRunning] = useState<AbortController | null>(null);
+  const [result, setResult] = useState<{ text: string; cost: number | null } | null>(null);
+  const run = async () => {
+    if (!model) return toast.error(t('Please choose a model (Settings → Models).'));
+    void patchSettings({ lastSelections: { codexCondense: { model } } }).catch(() => undefined);
+    const abort = new AbortController();
+    setRunning(abort);
+    try {
+      setResult(await api.post<{ text: string; cost: number | null }>(`/api/codex/${entry.id}/condense`, { novelId, model, description }, abort.signal));
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') toast.error(err);
+    } finally {
+      setRunning(null);
+    }
+  };
+  const insert = async () => {
+    if (!result?.text.trim()) return;
+    try {
+      await insertCodexChangeInScene(novelId, change.sceneId, change.id, result.text, [{ entryId: entry.id, target: 'description', mode: 'replace' }]);
+      toast.success(t('Inserted as a codex change after {place}.', { place: change.label }));
+      setResult(null);
+      setOpen(false);
+      onDone();
+    } catch (err) {
+      toast.error(err);
+    }
+  };
+  if (!open)
+    return (
+      <Button size="xs" variant="ghost" className="mt-2" icon={<Sparkles className="size-3" />} onClick={() => setOpen(true)} title={t('Too long or contradictory? The AI merges the description at this point into one concise text.')}>
+        {t('Condense with AI…')}
+      </Button>
+    );
+  return (
+    <div className="mt-2 space-y-2 rounded-md border border-stone-200 p-2 dark:border-stone-700">
+      <p className="text-xs text-stone-500">{t('The AI merges the description at this point into one concise text. It is inserted as a codex change that replaces the description from here on — earlier points stay as they are.')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <ModelPicker value={model} onChange={setModel} />
+        {running ? (
+          <Button size="xs" variant="secondary" icon={<Square className="size-3" />} onClick={() => running.abort()}>
+            {t('Stop')}
+          </Button>
+        ) : (
+          <Button size="xs" variant="primary" icon={<Sparkles className="size-3" />} onClick={() => void run()}>
+            {result ? t('Regenerate') : t('Condense')}
+          </Button>
+        )}
+        {running && <Spinner />}
+        <Button size="xs" variant="ghost" icon={<X className="size-3" />} onClick={() => (running?.abort(), setResult(null), setOpen(false))}>
+          {t('Close')}
+        </Button>
+      </div>
+      {result && (
+        <>
+          <Textarea autoGrow rows={3} value={result.text} onChange={(ev) => setResult({ ...result, text: ev.target.value })} className="font-serif text-[14px]" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="xs" variant="primary" icon={<Check className="size-3" />} onClick={() => void insert()}>
+              {t('Insert as codex change after {place}', { place: change.label })}
+            </Button>
+            <CostLine cost={result.cost} promptTokens={null} completionTokens={null} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -579,6 +579,26 @@ export const FUNCTIONS: FnDef[] = [
       return e?.fields.find((f) => f.key.trim().toLowerCase() === k)?.value ?? '';
     },
   },
+  {
+    group: N_('Codex'),
+    name: 'codex.history',
+    sig: 'codex.history(entry)',
+    doc: N_('Codex changes of an entry up to the current point, with place (one per line)'),
+    impl: (env, a) => {
+      const e = env.findCodex(a[0]);
+      return e ? env.codexChangeLines(env.data.codexHistory?.history[e.id]) : '';
+    },
+  },
+  {
+    group: N_('Codex'),
+    name: 'codex.upcoming',
+    sig: 'codex.upcoming(entry)',
+    doc: N_('Codex changes of an entry that come later in the story — for foreshadowing; they haven’t happened yet at this point'),
+    impl: (env, a) => {
+      const e = env.findCodex(a[0]);
+      return e ? env.codexChangeLines(env.data.codexHistory?.upcoming[e.id]) : '';
+    },
+  },
   { group: N_('Codex'), name: 'codex.characters', sig: 'codex.characters', doc: N_('All characters'), impl: (env) => codexOfType(env, 'character') },
   { group: N_('Codex'), name: 'codex.locations', sig: 'codex.locations', doc: N_('All locations'), impl: (env) => codexOfType(env, 'location') },
   { group: N_('Codex'), name: 'codex.objects', sig: 'codex.objects', doc: N_('All objects'), impl: (env) => codexOfType(env, 'object') },

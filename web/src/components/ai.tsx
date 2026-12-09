@@ -717,7 +717,14 @@ export function CodexReasons({ items }: { items: PreviewResult['codex'] }) {
       <tbody>
         {items.map((c) => (
           <tr key={c.id} className={cn(!c.included && 'text-stone-400 line-through')}>
-            <td className="py-0.5 pr-2">{c.name}</td>
+            <td className="py-0.5 pr-2">
+              {c.name}
+              {!!c.changes && (
+                <span className="ml-1.5 text-emerald-700 dark:text-emerald-400" title={t('State at this point of the story: codex changes in the text before it are included')}>
+                  {tn(c.changes, '· {n} change', '· {n} changes')}
+                </span>
+              )}
+            </td>
             <td className="pr-2">
               <Badge tone={c.reason === 'always' ? 'violet' : c.reason === 'mentioned' ? 'amber' : 'stone'}>{REASON_LABEL[c.reason] ? t(REASON_LABEL[c.reason]) : c.reason}</Badge>
             </td>

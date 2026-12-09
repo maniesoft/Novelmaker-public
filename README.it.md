@@ -83,7 +83,7 @@ Un **beat** è un blocco di istruzioni dentro la scena. Scegli il prompt, il mod
 
 <img src="docs/screenshots/slash-menu.png" alt="Menu dei comandi dopo aver digitato / in una riga vuota: Beat, Nota, Riquadro, Continua a scrivere" width="560">
 
-Digita `/` all'inizio di una riga vuota per inserire un beat, una nota o un riquadro, oppure per far continuare a scrivere l'IA da quel punto. Continuando a digitare filtri l'elenco (`/no` → Nota).
+Digita `/` all'inizio di una riga vuota per inserire un beat, una nota o un riquadro, oppure per far continuare a scrivere l'IA da quel punto. Continuando a digitare filtri l'elenco (`/no` → Nota). **Modifica del codex** (`/codex`) annota cosa cambia per le voci del codex da quel punto in poi.
 
 ### Riscrivere, accorciare, espandere
 
@@ -106,6 +106,18 @@ Personaggi, luoghi, oggetti, lore, sottotrame, volumi e qualsiasi altra cosa. Og
 - **Se menzionato** (predefinito): la voce viene inclusa non appena il suo nome o un alias compare vicino al cursore.
 - **Sempre:** ad es. una guida di stile o le regole del mondo.
 - **Mai:** solo quando un prompt la richiede esplicitamente, ad es. un elenco di parole vietate.
+
+### Modifiche del codex nel corso della storia
+
+Personaggi, luoghi e sottotrame cambiano con il procedere della storia: nel capitolo 3 si risveglia la magia, nel 20 arriva un nuovo rango, nel 50 la spada va perduta. Con `/` → **Modifica del codex** lo annoti come blocco direttamente nel testo, nel punto in cui accade. Vale da lì in poi, non prima: se scrivi o rivedi il capitolo 2, l'IA riceve lo stato del capitolo 2.
+
+- **Per più voci insieme:** le voci menzionate nel testo della modifica vengono spuntate automaticamente («Anna e Ben si sono baciati» → Anna *e* Ben). Le voci deselezionate restano visibili (Clara non riceve la modifica). Sotto, Novelmaker suggerisce voci vicine (personaggio POV, paragrafo precedente).
+- **Cosa cambia:** la descrizione, un campo personalizzato (anche nuovo), gli alias o l'inclusione; ciascuno si può aggiungere, sostituire o rimuovere. Con i **campi elenco** (impostazioni del romanzo, per il LitRPG: inventario, abilità, titoli) si aggiungono o tolgono singoli elementi.
+- **Vedere cosa vale:** «Stato dopo» nel blocco, «Modifiche nel corso della storia» e «Stato a …» nella voce del codex, la scheda al passaggio del mouse (stato esattamente in quel punto) e il numero di modifiche incluse nella scheda **IA**.
+- **Serie:** le modifiche dei volumi precedenti continuano a valere in quelli successivi. Una versione del volume è il nuovo punto di partenza; si può creare dallo stato all'inizio del volume.
+- **Flashback e chat:** una scena può ricevere lo stato del codex di una scena precedente (pannello scena → Stato del codex), una chat lo stato dopo una scena scelta.
+- **Aiuto dell'IA:** nel pannello della scena (scheda *Codex*) l'IA suggerisce cosa è cambiato per le voci nella scena. Si applica solo ciò che accetti. **Condensa con IA** unisce una descrizione diventata lunga in un testo conciso (come modifica di sostituzione da quel punto in poi).
+- **Le sottotrame** compaiono nel piano lungo la storia: in quali capitoli vanno avanti e a che punto sono alla fine.
 
 ### Vedi quello che vede l'IA
 
@@ -219,14 +231,14 @@ Il server serve per due motivi: spesso i browser non riescono a raggiungere dire
 
 - **Serie → Romanzo (volume) → Atto → Capitolo → Scena.** Internamente esistono sempre tutti i livelli. L'interfaccia nasconde il livello degli atti quando c'è un solo atto, e quello delle scene quando un capitolo ha una sola scena.
 - **Il testo delle scene** viene salvato come documento strutturato (JSON di ProseMirror) più una copia in testo semplice. Beat, note nascoste e riquadri sono blocchi dello stesso documento, ma non fanno parte del manoscritto: non vengono contati, né esportati, né inviati all'IA come testo della storia.
-- **Le voci del codex** stanno a livello di serie (condivise da tutti i volumi) o a livello di volume. Una voce di volume con lo stesso nome prevale sulla voce della serie.
+- **Le voci del codex** stanno a livello di serie (condivise da tutti i volumi) o a livello di volume. Una voce di volume con lo stesso nome prevale sulla voce della serie. Le modifiche del codex sono blocchi nel testo della scena; lo stato di una voce in ogni punto deriva da tutte le modifiche precedenti.
 - Vengono salvati anche: i prompt (una versione per lingua dell'interfaccia), i provider, le raccolte di modelli, le chat, gli snippet, le versioni delle scene e il registro delle generazioni.
 
 ### Cosa succede quando fai clic su Genera
 
 1. Il browser invia quale prompt e quale modello usare, le tue opzioni (ad es. *Parole: 400*, contesto aggiuntivo) e dove ti trovi: scena, beat, posizione del cursore o selezione.
 2. Il server raccoglie ciò che chiedono i blocchi del prompt, per esempio i dati del romanzo, il testo prima e dopo il cursore, la fine della scena precedente, i riassunti di tutte le scene precedenti («la storia finora») e l'eventuale contesto che hai aggiunto.
-3. **Selezione del codex:** cerca nomi e alias nella scena e nel beat, aggiunge le voci impostate su *Sempre*, il personaggio POV e le voci fissate, le ordina per priorità (sempre > POV > fissate > menzionate > resto) e si ferma al budget di token impostato nelle impostazioni del romanzo.
+3. **Selezione del codex:** cerca nomi e alias nella scena e nel beat, aggiunge le voci impostate su *Sempre*, il personaggio POV e le voci fissate, le ordina per priorità (sempre > POV > fissate > menzionate > resto) e si ferma al budget di token impostato nelle impostazioni del romanzo. Le voci hanno lo stato alla posizione del cursore: tutte le modifiche del codex delle scene precedenti e quelle prima del cursore.
 4. **Rendering:** i blocchi del prompt vengono compilati in messaggi di chat (system / user / assistant), che il motore dei template poi riempie.
 5. **Streaming:** Se la raccolta di modelli non imposta `max_tokens`, l'opzione *Parole* fissa un limite per la risposta visibile (parole × fattore + margine). Novelmaker lo applica da sé, quindi il ragionamento del modello non conta; il provider riceve questo limite più la riserva per il ragionamento come `max_tokens`. La richiesta va al provider e la risposta torna al browser token per token.
 6. **La tua decisione:** applicare, mettere da parte, rigenerare o scartare. Ogni chiamata viene registrata con i messaggi finali, la risposta, i token, il costo e la durata.
@@ -298,7 +310,7 @@ Le espressioni possono occupare più righe. In `#if`, un valore è vero se non �
 | Capitolo | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Atto | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Testo | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)` |
+| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Snippet | `snippet.get(title)`, `snippet.text(snippet)` |
 | Composizione | `include("Component")`, `input("Name")`, `local("name", value?)` |
 | Liste e formato | `without(list, list2)`, `join(list, separator?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |

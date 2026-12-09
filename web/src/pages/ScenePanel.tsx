@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, History, RotateCcw, ScanEye, Sparkles, Square, Trash2, X } from 'lucide-react';
-import { CodexMatcher, codexTypeLabel, docToHtml, effectiveCodex, type GenerateRequest, type ModelRef, type Outline, type PreviewResult, type SceneMeta, type SceneSnapshot } from '@novelmaker/shared';
+import { codexChangeOf, CodexMatcher, codexTypeLabel, docToHtml, effectiveCodex, isExcludedFrame, type CodexChangeBlock, type GenerateRequest, type PMNode, type ModelRef, type Outline, type PreviewResult, type SceneMeta, type SceneSnapshot } from '@novelmaker/shared';
 import {
   CodexReasons,
   CostLine,
@@ -19,12 +19,15 @@ import { Badge, Button, cn, confirmDialog, Field, formatDate, IconButton, Input,
 import { api } from '../lib/api';
 import { invalidateNovel, keys, patchSettings, queryClient, useCodex, useOutline, useSnapshots } from '../lib/queries';
 import { toast, useGen } from '../lib/store';
-import { useActiveEditor, fullText } from '../editor/scope';
+import { codexChangesBefore, useActiveEditor, fullText } from '../editor/scope';
 import { POV_OPTIONS, PovSelect } from './LibraryPage';
 import { openCodexModal } from '../components/CodexModal';
 import { aiPinnedCodexIds } from '../lib/pins';
+import { sceneOptions } from './ChatPage';
 import { deleteOutlineItem } from './OutlineTree';
 import { t, tn } from '../lib/i18n';
+import { MODE_LABEL, targetLabel } from '../editor/CodexChangeView';
+import { CodexSuggestPanel } from '../editor/CodexSuggestPanel';
 
 type Tab = 'scene' | 'codex' | 'ai' | 'history';
 
@@ -143,11 +146,35 @@ export function ScenePovChip({ novelId, sceneId, className, subtle }: { novelId:
   );
 }
 
+/** Hinweis über der Szene, wenn sie als Rückblende den Kodex-Stand einer früheren Szene benutzt. */
+export function SceneCodexStateChip({ novelId, sceneId }: { novelId: string; sceneId: string }) {
+  const { data: outline } = useOutline(novelId);
+  const scene = outline?.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes)).find((s) => s.id === sceneId);
+  if (!outline || !scene?.codexAsOfSceneId) return null;
+  const label = sceneOptions(outline).find((o) => o.id === scene.codexAsOfSceneId)?.label;
+  if (!label) return null;
+  return (
+    <span
+      title={t('Flashback: the AI gets the codex as it was at the start of {scene} (scene panel → Scene → Codex state)', { scene: label })}
+      className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-sans text-[11px] whitespace-nowrap text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200"
+    >
+      <History className="size-3 shrink-0" />
+      <span className="truncate">{t('Codex as at the start of {scene}', { scene: label })}</span>
+    </span>
+  );
+}
+
 function patchScene(novelId: string, id: string, patch: Partial<SceneMeta>) {
   queryClient.setQueryData<Outline>(keys.outline(novelId), (o) =>
     o ? { ...o, acts: o.acts.map((a) => ({ ...a, chapters: a.chapters.map((c) => ({ ...c, scenes: c.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)) })) })) } : o,
   );
-  return api.patch(`/api/scenes/${id}`, patch).catch(toast.error);
+  return api
+    .patch(`/api/scenes/${id}`, patch)
+    .then(() => {
+      // verborgene Szenen: ihre Kodex-Änderungen zählen nicht
+      if (patch.hideFromAI !== undefined || patch.codexAsOfSceneId !== undefined) void queryClient.invalidateQueries({ queryKey: keys.codexTimeline(novelId) });
+    })
+    .catch(toast.error);
 }
 
 function SceneInfo({ outline, scene, onOpenScene }: { outline: Outline; scene: SceneMeta; onOpenScene: (id: string) => void }) {
@@ -188,6 +215,18 @@ function SceneInfo({ outline, scene, onOpenScene }: { outline: Outline; scene: S
           <span className="block text-xs text-stone-500">{t('Not in storySoFar, the context picker, etc.')}</span>
         </span>
       </label>
+      <Field label={t('Codex state')} hint={t('For flashbacks: the AI gets the codex as it was at the start of the chosen scene, plus the codex changes in this scene.')}>
+        <Select value={scene.codexAsOfSceneId ?? ''} onChange={(e) => patchScene(novelId, scene.id, { codexAsOfSceneId: e.target.value || null })}>
+          <option value="">{t('As at this point in the story')}</option>
+          {sceneOptions(outline)
+            .filter((o) => o.id !== scene.id)
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {t('As at the start of {scene}', { scene: o.label })}
+              </option>
+            ))}
+        </Select>
+      </Field>
       <div className="border-t border-stone-200 pt-3 dark:border-stone-800">
         <Button size="sm" variant="ghost" className="text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" icon={<Trash2 className="size-3.5" />} onClick={() => void deleteOutlineItem(outline, 'scene', scene.id, { activeSceneId: scene.id, onOpenScene })}>
           {t('Delete scene')}
@@ -299,9 +338,44 @@ function SceneCodex({ novelId, sceneId }: { novelId: string; sceneId: string }) 
   }, [data, editor, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const mentioned = (data?.entries ?? []).filter((e) => counts.has(e.id)).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
   const always = (data?.entries ?? []).filter((e) => e.inclusion === 'always');
+  // Kodex-Änderungen in dieser Szene (aus dem Editor, auch ungespeichert)
+  const changes = useMemo(() => {
+    const out: { pos: number; block: CodexChangeBlock }[] = [];
+    editor?.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'codexChange') {
+        out.push({ pos, block: codexChangeOf(n.toJSON() as PMNode) });
+        return false;
+      }
+      if (isExcludedFrame(n.toJSON() as PMNode)) return false;
+      return n.isBlock;
+    });
+    return out;
+  }, [editor, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = (id: string) => data?.entries.find((e) => e.id === id)?.name ?? t('(deleted)');
   if (!editor) return <div className="text-sm text-stone-500">{t('Click in the text to see the mentions.')}</div>;
   return (
     <div className="space-y-4 text-sm">
+      <div>
+        <div className="mb-1 text-xs font-semibold tracking-wide text-stone-500 uppercase">{t('Codex changes in this scene')}</div>
+        {!changes.length && <div className="text-stone-500">{t('None — insert one with “/” → Codex change.')}</div>}
+        {changes.map(({ pos, block }) => (
+          <button
+            key={`${block.id}:${pos}`}
+            type="button"
+            onClick={() => editor.chain().focus().setTextSelection(pos + 1).scrollIntoView().run()}
+            title={t('Go to this point in the text')}
+            className="block w-full rounded px-1.5 py-1 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+          >
+            <div className="line-clamp-2">{block.text || <i className="text-stone-400">{t('(empty)')}</i>}</div>
+            <div className="text-xs text-emerald-700 dark:text-emerald-400">
+              {block.targets.length
+                ? block.targets.map((x) => `${nameOf(x.entryId)} · ${targetLabel(x.target)} · ${t(MODE_LABEL[x.mode])}`).join(' | ')
+                : t('No entry selected yet')}
+            </div>
+          </button>
+        ))}
+      </div>
+      <CodexSuggestPanel novelId={novelId} sceneId={sceneId} editor={editor} />
       <div>
         <div className="mb-1 text-xs font-semibold tracking-wide text-stone-500 uppercase">{t('Mentioned in this scene')}</div>
         {!mentioned.length && <div className="text-stone-500">{t('No codex entries detected.')}</div>}
@@ -336,7 +410,8 @@ function AiContext({ novelId, sceneId }: { novelId: string; sceneId: string }) {
   const build = (): GenerateRequest | null => {
     const ed = useActiveEditor.getState();
     if (!last.promptId) return null;
-    const text = ed.sceneId === sceneId && ed.editor ? fullText(ed.editor) : undefined;
+    const live = ed.sceneId === sceneId && ed.editor ? ed.editor : null;
+    const text = live ? fullText(live) : undefined;
     return {
       kind: 'preview',
       promptId: last.promptId,
@@ -346,6 +421,7 @@ function AiContext({ novelId, sceneId }: { novelId: string; sceneId: string }) {
       textBefore: text ?? '',
       textAfter: '',
       sceneText: text,
+      codexChanges: live ? codexChangesBefore(live) : undefined,
       inputs: last.inputs,
       pinnedCodexIds: aiPinnedCodexIds(novelId),
     };

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
 import type { Editor } from '@tiptap/core';
-import { beatTexts, docToPlainText, frameNode, textToNodes, inlineMarkdown, type PMDoc, type PMNode } from '@novelmaker/shared';
+import { beatTexts, CODEX_CHANGE_NODE, docToPlainText, extractCodexChanges, frameNode, textToNodes, inlineMarkdown, type CodexChangeBlock, type PMDoc, type PMNode } from '@novelmaker/shared';
 import { api } from '../lib/api';
 import { keys, pendingSaves, queryClient, type Manuscript } from '../lib/queries';
 import type { Outline, SceneMeta } from '@novelmaker/shared';
@@ -67,6 +67,19 @@ function patchCaches(novelId: string, meta: SceneMeta, content: PMDoc) {
   );
 }
 
+/** Editoren je Szene – damit Änderungen aus anderen Ansichten (Kodex) direkt im offenen Text landen */
+const liveEditors = new Map<string, Editor>();
+export function registerLiveEditor(sceneId: string, editor: Editor) {
+  liveEditors.set(sceneId, editor);
+  return () => {
+    if (liveEditors.get(sceneId) === editor) liveEditors.delete(sceneId);
+  };
+}
+export function getLiveEditor(sceneId: string): Editor | null {
+  const ed = liveEditors.get(sceneId);
+  return ed && !ed.isDestroyed ? ed : null;
+}
+
 /** Geöffnete Editoren – damit Export und Kopieren den neuesten Stand bekommen */
 const liveSavers = new Set<SceneSaver>();
 
@@ -120,12 +133,16 @@ export class SceneSaver {
       useSaveState.getState().setStatus(this.sceneId, 'saved');
       return;
     }
+    // Kodex-Änderungen im Text: nach dem Speichern den Verlauf neu laden
+    const marker = `"${CODEX_CHANGE_NODE}"`;
+    const changesTouched = json.includes(marker) || this.lastSaved.includes(marker);
     this.lastSaved = json;
     patchManuscriptContent(this.novelId, this.sceneId, content);
     useSaveState.getState().setStatus(this.sceneId, 'saving');
     const p = api
       .patch<SceneMeta>(`/api/scenes/${this.sceneId}`, { content })
       .then((meta) => {
+        if (changesTouched) void queryClient.invalidateQueries({ queryKey: keys.codexTimeline(this.novelId) });
         patchCaches(this.novelId, meta, content);
         useSaveState.getState().setStatus(this.sceneId, 'saved');
       })
@@ -163,6 +180,11 @@ export function textAfterPos(editor: Editor, pos: number): string {
 /** Texte der Beats hinter einer Position (ohne ausgeblendete Rahmen). */
 export function beatsAfterPos(editor: Editor, pos: number): string[] {
   return beatTexts((editor.state.doc.cut(pos).toJSON() as PMDoc).content);
+}
+/** Kodex-Änderungen vor einer Position (ohne Angabe: alle der Szene), auch ungespeicherte. */
+export function codexChangesBefore(editor: Editor, pos?: number): CodexChangeBlock[] {
+  const doc = pos == null ? editor.state.doc : editor.state.doc.cut(0, pos);
+  return extractCodexChanges((doc.toJSON() as PMDoc).content);
 }
 export function fullText(editor: Editor): string {
   return docToPlainText(editor.getJSON() as PMDoc);

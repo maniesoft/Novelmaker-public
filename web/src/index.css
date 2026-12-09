@@ -129,6 +129,25 @@ body {
   @apply mb-1 rounded bg-sky-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-900 dark:bg-sky-800 dark:text-sky-100;
 }
 
+/* Kodex-Änderung – gilt ab dieser Stelle; Beschriftung kommt übersetzt aus data-label (i18n) */
+.change-node,
+.change-static {
+  @apply my-3 rounded-md border border-emerald-300 bg-emerald-50/70 font-sans text-[15px] text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-50;
+}
+.change-static {
+  @apply px-3 py-2;
+}
+.change-node .change-content {
+  @apply px-3 py-2;
+  min-height: 1.6em;
+}
+.change-static::before {
+  content: attr(data-label);
+  display: block;
+  width: fit-content;
+  @apply mb-1 rounded bg-emerald-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-900 dark:bg-emerald-800 dark:text-emerald-100;
+}
+
 /* Rahmen (Varianten, Zwischenstände) – gestrichelt = für die KI ausgeblendet */
 .frame-node,
 .frame-static {

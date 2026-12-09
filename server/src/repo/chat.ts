@@ -11,6 +11,7 @@ const rowToThread = (r: Row): ChatThread => ({
   model: parseJson<ModelRef | null>(r.model, null),
   context: parseJson<RefValue[]>(r.context, []),
   inputs: parseJson<InputValues>(r.inputs, {}),
+  codexAsOfSceneId: r.codex_as_of ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -52,6 +53,7 @@ export function updateThread(db: DB, id: string, patch: Partial<ChatThread>): Ch
     model: { col: 'model', kind: 'json' },
     context: { col: 'context', kind: 'json' },
     inputs: { col: 'inputs', kind: 'json' },
+    codexAsOfSceneId: { col: 'codex_as_of' },
   });
   return getThread(db, id);
 }

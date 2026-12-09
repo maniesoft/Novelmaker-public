@@ -83,7 +83,7 @@ Ein **Beat** ist ein Anweisungsblock in der Szene. Du wählst Prompt, Modell und
 
 <img src="docs/screenshots/slash-menu.png" alt="Befehlsmenü nach Eingabe von / in einer leeren Zeile: Beat, Notiz, Rahmen, Weiterschreiben" width="560">
 
-Ein `/` am Anfang einer leeren Zeile fügt einen Beat, eine Notiz oder einen Rahmen ein oder lässt die KI ab dort weiterschreiben. Weitertippen filtert die Liste (`/no` → Notiz).
+Ein `/` am Anfang einer leeren Zeile fügt einen Beat, eine Notiz oder einen Rahmen ein oder lässt die KI ab dort weiterschreiben. Weitertippen filtert die Liste (`/no` → Notiz). **Kodex-Änderung** (`/kodex`) hält fest, was sich ab dieser Stelle für Kodex-Einträge ändert.
 
 ### Umschreiben, kürzen, erweitern
 
@@ -106,6 +106,18 @@ Figuren, Orte, Objekte, Lore, Subplots, Bände und Sonstiges. Jeder Eintrag hat 
 - **Bei Erwähnung** (Standard): sobald Name oder Alias in der Nähe des Cursors vorkommt.
 - **Immer:** z. B. ein Stilguide oder die Regeln der Welt.
 - **Nie:** nur wenn ein Prompt ihn ausdrücklich anfordert, z. B. eine Liste verbotener Wörter.
+
+### Kodex-Änderungen im Verlauf
+
+Figuren, Orte und Nebenhandlungen ändern sich im Lauf der Geschichte: In Kapitel 3 erwacht Magie, in Kapitel 20 gibt es einen neuen Rang, in Kapitel 50 ist das Schwert verloren. Mit `/` → **Kodex-Änderung** steht so etwas als Block direkt im Text, an der Stelle, an der es passiert. Ab dort gilt es, vorher nicht: Schreibst oder überarbeitest du Kapitel 2, bekommt die KI den Stand von Kapitel 2.
+
+- **Für mehrere Einträge auf einmal:** Wer im Text der Änderung erwähnt wird, ist automatisch angehakt („Anna und Ben haben sich geküsst“ → Anna *und* Ben). Abgewählte Einträge bleiben sichtbar (Clara bekommt die Änderung nicht). Darunter schlägt Novelmaker Einträge aus der Nähe vor (POV-Figur, Absatz davor).
+- **Was sich ändert:** Beschreibung, ein eigenes Feld (auch ein neues), Aliase oder die Einbindung; jeweils hinzufügen, ersetzen oder entfernen. Mit **Listenfeldern** (Romaneinstellungen, für LitRPG: Inventar, Fähigkeiten, Titel) lassen sich einzelne Elemente hinzufügen oder entfernen.
+- **Sehen, was gilt:** „Stand danach“ im Block, „Änderungen im Verlauf“ und „Stand bei …“ im Kodex-Eintrag, die Karte beim Drüberfahren (Stand an genau dieser Stelle) und die Zahl der eingeflossenen Änderungen im Reiter **KI**.
+- **Serien:** Änderungen aus früheren Bänden gelten in späteren weiter. Eine Band-Fassung ist der neue Ausgangsstand; sie lässt sich aus dem Stand zu Beginn des Bandes anlegen.
+- **Rückblenden und Chat:** Eine Szene kann den Kodex-Stand einer früheren Szene bekommen (Szenen-Panel → Kodex-Stand), ein Chat den Stand nach einer bestimmten Szene.
+- **KI-Hilfe:** Im Szenen-Panel (Reiter *Kodex*) schlägt die KI vor, was sich in der Szene für die Einträge geändert hat. Übernommen wird nur, was du bestätigst. **Mit KI verdichten** fasst eine lang gewordene Beschreibung zu einem knappen Text zusammen (als Ersetzen-Änderung ab dieser Stelle).
+- **Nebenhandlungen** zeigt der Plan im Verlauf: in welchen Kapiteln sie weitergehen und wo sie am Ende stehen.
 
 ### Sehen, was die KI sieht
 
@@ -219,14 +231,14 @@ Den Server braucht es aus zwei Gründen: Browser erreichen lokale KI-Server oft 
 
 - **Serie → Roman (Band) → Akt → Kapitel → Szene.** Intern gibt es immer alle Ebenen. Die Oberfläche blendet die Akt-Ebene aus, wenn es nur einen Akt gibt, und die Szenen-Ebene, wenn ein Kapitel nur eine Szene hat.
 - **Szenentext** wird als strukturiertes Dokument (ProseMirror-JSON) gespeichert, dazu eine Klartext-Kopie. Beats, versteckte Notizen und Rahmen sind Blöcke im selben Dokument, gehören aber nicht zum Manuskript: Sie werden nicht gezählt, nicht exportiert und nicht als Romantext an die KI geschickt.
-- **Kodex-Einträge** liegen auf Serienebene (für alle Bände) oder Bandebene. Ein Band-Eintrag mit gleichem Namen ersetzt den Serien-Eintrag.
+- **Kodex-Einträge** liegen auf Serienebene (für alle Bände) oder Bandebene. Ein Band-Eintrag mit gleichem Namen ersetzt den Serien-Eintrag. Kodex-Änderungen sind Blöcke im Szenentext; der Stand eines Eintrags ergibt sich aus allen Änderungen vor der jeweiligen Stelle.
 - Außerdem gespeichert: Prompts (eine Fassung pro Oberflächensprache), Anbieter, Modellsammlungen, Chats, Snippets, Szenen-Versionen und das Protokoll.
 
 ### Was beim Klick auf „Generieren“ passiert
 
 1. Der Browser schickt, welcher Prompt und welches Modell gelten, deine Optionen (z. B. *Wörter: 400*, zusätzlicher Kontext) und wo du bist: Szene, Beat, Cursorposition oder Markierung.
 2. Der Server sammelt, was die Bausteine des Prompts anfordern, etwa Romandaten, Text vor und nach dem Cursor, das Ende der vorigen Szene, die Zusammenfassungen aller früheren Szenen („bisherige Handlung“) und den Kontext, den du hinzugefügt hast.
-3. **Kodex-Auswahl:** Er sucht in Szene und Beat nach Namen und Aliasen, nimmt Einträge mit *Immer*, die POV-Figur und angeheftete Einträge dazu, sortiert nach Priorität (immer > POV > angeheftet > erwähnt > Rest) und hört beim Token-Budget aus den Romaneinstellungen auf.
+3. **Kodex-Auswahl:** Er sucht in Szene und Beat nach Namen und Aliasen, nimmt Einträge mit *Immer*, die POV-Figur und angeheftete Einträge dazu, sortiert nach Priorität (immer > POV > angeheftet > erwähnt > Rest) und hört beim Token-Budget aus den Romaneinstellungen auf. Die Einträge haben dabei den Stand an der Cursorposition: alle Kodex-Änderungen aus früheren Szenen und die vor dem Cursor.
 4. **Rendern:** Die Bausteine des Prompts werden zu Chat-Nachrichten (System / User / Assistant) und von der Template-Engine ausgefüllt.
 5. **Streamen:** Gibt die Modellsammlung kein `max_tokens` vor, ergibt sich aus der Option *Wörter* eine Grenze für die sichtbare Antwort (Wörter × Faktor + Puffer). Die setzt Novelmaker selbst durch, das Nachdenken des Modells zählt also nicht mit; der Anbieter bekommt diese Grenze plus die Reserve fürs Nachdenken als `max_tokens`. Die Anfrage geht an den Anbieter, die Antwort kommt Token für Token in den Browser.
 6. **Deine Entscheidung:** übernehmen, zwischenspeichern, neu generieren oder verwerfen. Jeder Aufruf landet im Protokoll mit fertigen Nachrichten, Antwort, Tokens, Kosten und Dauer.
@@ -298,7 +310,7 @@ Ausdrücke dürfen über mehrere Zeilen gehen. In `#if` ist ein Wert wahr, wenn 
 | Kapitel | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Akt | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Text | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Kodex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)` |
+| Kodex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Snippets | `snippet.get(title)`, `snippet.text(snippet)` |
 | Komposition | `include("Komponente")`, `input("Name")`, `local("name", wert?)` |
 | Listen & Format | `without(liste, liste2)`, `join(liste, trenner?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |

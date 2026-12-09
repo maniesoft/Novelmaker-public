@@ -179,8 +179,11 @@ function redirectCodex(db: DB, from: string, to: string) {
     if (dup) db.prepare('DELETE FROM codex_relations WHERE id = ?').run(r.id);
     else db.prepare('UPDATE codex_relations SET a_id = ?, b_id = ? WHERE id = ?').run(a, b, r.id);
   }
-  // IDs in JSON-Feldern: Anheftungen, Kontext und Eingaben von Chats, zuletzt gewählte Eingaben
+  // IDs in JSON-Feldern: Anheftungen, Kontext und Eingaben von Chats, zuletzt gewählte Eingaben,
+  // Ziele von Kodex-Änderungen im Szenentext (auch in gespeicherten Versionen)
   for (const [table, col] of [
+    ['scenes', 'content'],
+    ['scene_snapshots', 'content'],
     ['novels', 'settings'],
     ['chat_threads', 'context'],
     ['chat_threads', 'inputs'],

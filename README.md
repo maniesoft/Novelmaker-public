@@ -83,7 +83,7 @@ A **beat** is an instruction block inside the scene. You choose the prompt, the 
 
 <img src="docs/screenshots/slash-menu.png" alt="Command menu after typing / in an empty line: Beat, Note, Frame, Continue writing" width="560">
 
-Type `/` at the start of an empty line to insert a beat, a note or a frame, or to let the AI continue writing from there. Typing filters the list (`/no` → Note).
+Type `/` at the start of an empty line to insert a beat, a note or a frame, or to let the AI continue writing from there. Typing filters the list (`/no` → Note). **Codex change** (`/codex`) records what changes for codex entries from this point on.
 
 ### Rewrite, shorten, expand
 
@@ -106,6 +106,18 @@ Characters, locations, objects, lore, subplots, volumes and anything else. Each 
 - **When mentioned** (default): included as soon as its name or an alias appears near the cursor.
 - **Always:** e.g. a style guide or world rules.
 - **Never:** only when a prompt asks for it explicitly, e.g. a list of banned words.
+
+### Codex changes over the course of the story
+
+Characters, places and subplots change as the story goes on: magic awakens in chapter 3, a new rank comes in chapter 20, the sword is lost in chapter 50. With `/` → **Codex change** you note this as a block right in the text, where it happens. It applies from there on, not before: when you write or revise chapter 2, the AI gets the state of chapter 2.
+
+- **For several entries at once:** entries mentioned in the change's text are checked automatically ("Anna and Ben kissed" → Anna *and* Ben). Unchecked entries stay visible (Clara doesn't get the change). Below, Novelmaker suggests entries from nearby (POV character, the paragraph before).
+- **What changes:** the description, a custom field (also a new one), aliases or the inclusion; each can be added, replaced or removed. With **list fields** (novel settings, for LitRPG: inventory, skills, titles) single items can be added or removed.
+- **See what applies:** "State afterwards" in the block, "Changes in the story" and "State at …" in the codex entry, the hover card (state at exactly that point) and the number of included changes in the **AI** tab.
+- **Series:** changes from earlier volumes carry over to later ones. A volume version is the new starting point; it can be created from the state at the start of the volume.
+- **Flashbacks and chat:** a scene can get the codex state of an earlier scene (scene panel → Codex state), a chat the state after a chosen scene.
+- **AI help:** in the scene panel (*Codex* tab) the AI suggests what changed for the entries in the scene. Only what you accept is applied. **Condense with AI** merges a description that has grown long into one concise text (as a replace change from that point on).
+- **Subplots** are shown in the plan over time: in which chapters they move on and where they stand at the end.
 
 ### See what the AI sees
 
@@ -219,14 +231,14 @@ The server is needed for two reasons: browsers often cannot reach local AI serve
 
 - **Series → Novel (volume) → Act → Chapter → Scene.** Internally every level always exists. The interface hides the act level when there is only one act, and the scene level when a chapter has only one scene.
 - **Scene text** is stored as a structured document (ProseMirror JSON) plus a plain-text copy. Beats, hidden notes and frames are blocks in the same document but are not part of the manuscript: they are not counted, not exported, and not sent to the AI as story text.
-- **Codex entries** live at series level (shared by all volumes) or volume level. A volume entry with the same name overrides the series entry.
+- **Codex entries** live at series level (shared by all volumes) or volume level. A volume entry with the same name overrides the series entry. Codex changes are blocks in the scene text; an entry's state at any point follows from all changes before it.
 - Also stored: prompts (one version per interface language), providers, model collections, chats, snippets, scene versions and the generation log.
 
 ### What happens when you click Generate
 
 1. The browser sends which prompt and model to use, your options (e.g. *Words: 400*, extra context) and where you are: scene, beat, cursor position or selection.
 2. The server collects what the prompt's blocks ask for, for example novel details, the text before and after the cursor, the end of the previous scene, the summaries of all earlier scenes ("story so far") and any context you added.
-3. **Codex selection:** it scans the scene and the beat for names and aliases, adds entries set to *always*, the POV character and pinned entries, ranks them (always > POV > pinned > mentioned > rest) and stops at the token budget set in the novel settings.
+3. **Codex selection:** it scans the scene and the beat for names and aliases, adds entries set to *always*, the POV character and pinned entries, ranks them (always > POV > pinned > mentioned > rest) and stops at the token budget set in the novel settings. The entries are in their state at the cursor: all codex changes from earlier scenes and those before the cursor.
 4. **Rendering:** the prompt's blocks are compiled into chat messages (system / user / assistant) and filled in by the template engine.
 5. **Streaming:** Unless the model collection sets `max_tokens`, the *Words* option sets a limit for the visible answer (words × factor + buffer). Novelmaker enforces it itself, so the model’s thinking doesn’t count; the provider gets this limit plus the thinking reserve as `max_tokens`. The request goes to the provider, and the answer streams back to the browser token by token.
 6. **Your decision:** accept, stash, regenerate or discard. Every call is logged with the rendered messages, answer, tokens, cost and duration.
@@ -298,7 +310,7 @@ Expressions may span several lines. In `#if`, a value is true if it is not empty
 | Chapter | `chapter`, `chapter.title(chapter?)`, `chapter.summary(chapter?)`, `chapter.fullText(chapter?)`, `chapter.number(chapter?)`, `chapter.scenes(chapter?)`, `chapter.sceneSummaries(chapter?)`, `chapter.previous(chapter?)`, `chapter.next(chapter?)` |
 | Act | `act`, `act.title(act?)`, `act.summary(act?)`, `act.fullText(act?)`, `act.number(act?)`, `act.chapters(act?)` |
 | Text | `message`, `textBefore`, `textAfter`, `wordsBefore(n)`, `wordsAfter(n)`, `beatsAfter(n?)`, `nextBeat`, `isStartOfText`, `selection`, `lastWords(text, n)`, `firstWords(text, n)`, `wordCount(text)`, `upper`, `lower`, `trim` |
-| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)` |
+| Codex | `codex.context`, `codex.global`, `codex.mentioned`, `codex.get(name, …)`, `codex.aliases(name)`, `codex.name/description/type(entry)`, `codex.field(entry, key)`, `codex.characters`, `codex.locations`, `codex.objects`, `codex.lore`, `codex.subplots`, `codex.volumes`, `codex.all`, `codex.byTag(tag)`, `codex.history(entry)`, `codex.upcoming(entry)` |
 | Snippets | `snippet.get(title)`, `snippet.text(snippet)` |
 | Composition | `include("Component")`, `input("Name")`, `local("name", value?)` |
 | Lists & format | `without(list, list2)`, `join(list, separator?)`, `count`, `first`, `last`, `list(…)`, `asXml`, `asMarkdown`, `asText` |

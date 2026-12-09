@@ -1,9 +1,11 @@
 // Hilfsfunktionen für ProseMirror-JSON (Szeneninhalt).
 import { t } from './i18n';
-import type { PMDoc, PMNode } from './types';
+import type { CodexChangeBlock, CodexChangeTarget, PMDoc, PMNode } from './types';
 
 export const BEAT_NODE = 'beat';
 export const NOTE_NODE = 'hiddenNote';
+/** Kodex-Änderung im Szenentext (gilt ab dieser Stelle); nie Teil des Manuskripts */
+export const CODEX_CHANGE_NODE = 'codexChange';
 /** Rahmen um Absätze (z. B. zwischengespeicherte KI-Varianten); `excluded` = nicht an die KI, nicht in Wortzahl und Export */
 export const FRAME_NODE = 'frame';
 
@@ -41,6 +43,8 @@ function blockTexts(node: PMNode, opts: PlainTextOptions, out: string[]) {
       return;
     case NOTE_NODE:
       if (opts.includeNotes) out.push(inlineText(node));
+      return;
+    case CODEX_CHANGE_NODE:
       return;
     case FRAME_NODE:
       if (isExcludedFrame(node) && !opts.includeExcludedFrames) return;
@@ -256,6 +260,9 @@ export function nodesToHtml(nodes: PMNode[] | undefined, opts: HtmlOptions = {})
         case NOTE_NODE:
           if (opts.manuscript) return '';
           return `<div class="note-static" data-label="${esc(t('Note · not part of the manuscript'))}">${inlineHtml(n.content)}</div>`;
+        case CODEX_CHANGE_NODE:
+          if (opts.manuscript) return '';
+          return `<div class="change-static" data-label="${esc(t('Codex change'))}">${inlineHtml(n.content)}</div>`;
         case FRAME_NODE: {
           if (opts.manuscript) return isExcludedFrame(n) ? '' : nodesToHtml(n.content, opts);
           const cls = `frame-static${isExcludedFrame(n) ? ' frame-static-excluded' : ''}`;
@@ -321,6 +328,7 @@ export function nodesToMarkdown(nodes: PMNode[] | undefined, depth = 0): string 
         break;
       case BEAT_NODE:
       case NOTE_NODE:
+      case CODEX_CHANGE_NODE:
         break; // nicht Teil des Manuskripts
       case FRAME_NODE:
         if (!isExcludedFrame(n)) parts.push(nodesToMarkdown(n.content, depth));
@@ -363,8 +371,52 @@ export function beatTexts(nodes: PMNode[] | undefined): string[] {
       if (n.type === BEAT_NODE) {
         const text = inlineText(n).trim();
         if (text) out.push(text);
-      } else if (n.type === NOTE_NODE || isExcludedFrame(n)) continue;
+      } else if (n.type === NOTE_NODE || n.type === CODEX_CHANGE_NODE || isExcludedFrame(n)) continue;
       else walk(n.content);
+    }
+  };
+  walk(nodes);
+  return out;
+}
+
+const CHANGE_MODES = new Set(['add', 'replace', 'remove', 'addItem', 'removeItem']);
+const INCLUSIONS = new Set(['auto', 'always', 'never']);
+
+/** Ziele aus den Attributen eines Änderungs-Blocks (unbrauchbare fallen weg). */
+export function changeTargets(raw: unknown): CodexChangeTarget[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CodexChangeTarget[] = [];
+  for (const x of raw) {
+    if (!x || typeof x !== 'object') continue;
+    const r = x as Record<string, unknown>;
+    if (typeof r.entryId !== 'string' || !r.entryId || typeof r.target !== 'string' || !r.target) continue;
+    const mode = typeof r.mode === 'string' && CHANGE_MODES.has(r.mode) ? (r.mode as CodexChangeTarget['mode']) : 'add';
+    const t: CodexChangeTarget = { entryId: r.entryId, target: r.target, mode };
+    if (typeof r.inclusion === 'string' && INCLUSIONS.has(r.inclusion)) t.inclusion = r.inclusion as CodexChangeTarget['inclusion'];
+    if (r.auto === true) t.auto = true;
+    out.push(t);
+  }
+  return out;
+}
+
+/** Ein Änderungs-Block als Daten. */
+export function codexChangeOf(node: PMNode): CodexChangeBlock {
+  return {
+    id: String(node.attrs?.id ?? ''),
+    text: inlineText(node).trim(),
+    targets: changeTargets(node.attrs?.targets),
+    excluded: Array.isArray(node.attrs?.excluded) ? (node.attrs.excluded as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+  };
+}
+
+/** Kodex-Änderungen in Dokumentreihenfolge (auch in Rahmen, nicht in ausgeblendeten). */
+export function extractCodexChanges(nodes: PMNode[] | undefined): CodexChangeBlock[] {
+  const out: CodexChangeBlock[] = [];
+  const walk = (list: PMNode[] | undefined) => {
+    for (const n of list ?? []) {
+      if (n.type === CODEX_CHANGE_NODE) out.push(codexChangeOf(n));
+      else if (isExcludedFrame(n)) continue;
+      else if (n.content && n.type !== 'text') walk(n.content);
     }
   };
   walk(nodes);

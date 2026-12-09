@@ -1,6 +1,6 @@
 // Export (Word, Markdown, Zwischenablage) – ganzer Roman oder ein Akt, Kapitel bzw. eine Szene. Import: siehe importers.ts.
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
-import { countWords, docToMarkdown, docToPlainText, FRAME_NODE, isExcludedFrame, nodesToHtml, novelTextLang, t, type Lang, type Novel, type PMDoc, type PMNode } from '@novelmaker/shared';
+import { CODEX_CHANGE_NODE, countWords, docToMarkdown, docToPlainText, FRAME_NODE, isExcludedFrame, nodesToHtml, novelTextLang, t, type Lang, type Novel, type PMDoc, type PMNode } from '@novelmaker/shared';
 import { notFound, type DB } from '../db';
 import { getFullScenes, getOutline } from '../repo/novels';
 
@@ -167,6 +167,7 @@ function docParagraphs(doc: PMDoc | undefined): Paragraph[] {
           break;
         case 'beat':
         case 'hiddenNote':
+        case CODEX_CHANGE_NODE:
           break;
         case FRAME_NODE:
           if (!isExcludedFrame(n)) visit(n.content);

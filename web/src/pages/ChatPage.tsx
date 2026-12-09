@@ -115,6 +115,7 @@ export function ChatPage() {
 
 function ChatView({ novelId, threadId }: { novelId: string; threadId: string }) {
   const { data, isLoading } = useChat(threadId);
+  const { data: outline } = useOutline(novelId);
   const { data: prompts } = usePrompts();
   const defModel = useDefaultModel();
   const [thread, setThread] = useState<ChatThread | null>(null);
@@ -152,10 +153,11 @@ function ChatView({ novelId, threadId }: { novelId: string; threadId: string }) 
             message: text,
             inputs: thread.inputs,
             context: thread.context,
+            codexAsOfSceneId: thread.codexAsOfSceneId,
             chatThreadId: threadId,
           } as GenerateRequest)
         : null,
-    [thread?.promptId, thread?.model, thread?.inputs, thread?.context, text, novelId, threadId, data?.messages.length],
+    [thread?.promptId, thread?.model, thread?.inputs, thread?.context, thread?.codexAsOfSceneId, text, novelId, threadId, data?.messages.length],
   );
   useEffect(() => {
     if (est.estimate) setWarnings(est.estimate.warnings.filter((w) => w.level !== 'info'));
@@ -177,7 +179,7 @@ function ChatView({ novelId, threadId }: { novelId: string; threadId: string }) 
     try {
       await streamSSE(
         `/api/chats/${threadId}/send`,
-        { content, regenerate, promptId: thread.promptId, model: thread.model, inputs: thread.inputs, context: thread.context },
+        { content, regenerate, promptId: thread.promptId, model: thread.model, inputs: thread.inputs, context: thread.context, codexAsOfSceneId: thread.codexAsOfSceneId },
         {
           onEvent: (ev, d) => {
             if (ev === 'delta') setStreaming((s) => (s ? { ...s, text: s.text + d.text } : s));
@@ -233,6 +235,21 @@ function ChatView({ novelId, threadId }: { novelId: string; threadId: string }) 
             <PromptPicker types={['workshop-chat']} value={thread.promptId} onChange={(id) => save({ promptId: id })} />
             <ModelPicker value={thread.model} onChange={(m: ModelRef) => save({ model: m })} />
             <InputsForm inputs={formInputs} values={thread.inputs} onChange={(v: InputValues) => save({ inputs: v })} novelId={novelId} compact />
+            {outline && (
+              <Select
+                value={thread.codexAsOfSceneId ?? ''}
+                onChange={(e) => save({ codexAsOfSceneId: e.target.value || null })}
+                className="h-7 w-auto max-w-56 text-xs"
+                title={t('Which codex state the AI gets: codex changes in the text up to this point')}
+              >
+                <option value="">{t('Codex: end of the novel')}</option>
+                {sceneOptions(outline).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {t('Codex: after {scene}', { scene: o.label })}
+                  </option>
+                ))}
+              </Select>
+            )}
             <span className="ml-auto flex items-center gap-2 text-xs text-stone-500">
               <EstimateChip estimate={est.estimate} withTokens onHover={est.refresh} />
               <button type="button" className="hover:underline" onClick={() => setPreview(true)}>
@@ -277,7 +294,16 @@ function ChatView({ novelId, threadId }: { novelId: string; threadId: string }) 
       </div>
       {preview && thread.promptId && (
         <PreviewModal
-          request={{ kind: 'chat', promptId: thread.promptId, novelId, message: text, inputs: thread.inputs, chatThreadId: threadId, ...({ context: thread.context } as object) }}
+          request={{
+            kind: 'chat',
+            promptId: thread.promptId,
+            novelId,
+            message: text,
+            inputs: thread.inputs,
+            chatThreadId: threadId,
+            codexAsOfSceneId: thread.codexAsOfSceneId,
+            ...({ context: thread.context } as object),
+          }}
           onClose={() => setPreview(false)}
         />
       )}

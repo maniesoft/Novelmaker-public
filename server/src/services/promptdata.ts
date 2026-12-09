@@ -3,6 +3,11 @@ import {
   defaultInputValue,
   effectiveCodex,
   getLang,
+  resolveCodexAt,
+  codexHistoryAt,
+  changeTargets,
+  type CodexChangeBlock,
+  type CodexPosition,
   LENGTH_OPTION_NAMES,
   t,
   WORDS_OPTION_NAMES,
@@ -25,6 +30,7 @@ import {
 } from '@novelmaker/shared';
 import { HttpError, parseJson, type DB } from '../db';
 import { listCodexForNovel, listSnippets } from '../repo/codex';
+import { loadCodexTimeline } from './codexChanges';
 import { collectionParams } from '../repo/llm';
 import { getNovel, getSeries } from '../repo/novels';
 import { getPrompt, listComponents } from '../repo/prompts';
@@ -81,16 +87,43 @@ export interface BuildDataInput {
   sceneText?: string;
   inputs?: InputValues;
   pinnedCodexIds?: string[];
+  /** Kodex-Änderungen der aktuellen Szene vor dem Cursor; ohne = alle der Szene */
+  codexChanges?: CodexChangeBlock[] | null;
+  /** Ohne Szene (Chat): Stand am Ende dieser Szene */
+  codexAsOfSceneId?: string | null;
   chat?: { history: ChatMessageData[]; message: string };
+}
+
+/** Stand des Kodex: Cursor bzw. Ende der Szene, Ende des Kapitels, sonst Ende (alle Änderungen). */
+function codexPosition(inp: BuildDataInput, acts: PromptActData[]): CodexPosition {
+  if (inp.sceneId) {
+    // vom Browser: nur das Nötige übernehmen
+    const blocks = Array.isArray(inp.codexChanges)
+      ? inp.codexChanges.map((b) => ({ id: String(b?.id ?? ''), text: typeof b?.text === 'string' ? b.text : '', targets: changeTargets(b?.targets), excluded: [] }))
+      : null;
+    return { sceneId: inp.sceneId, blocks };
+  }
+  if (inp.chapterId) {
+    const ch = acts.flatMap((a) => a.chapters).find((c) => c.id === inp.chapterId);
+    const last = ch?.scenes[ch.scenes.length - 1];
+    if (last) return { sceneId: last.id };
+  }
+  if (inp.codexAsOfSceneId) return { sceneId: inp.codexAsOfSceneId, narrative: true };
+  return {};
 }
 
 export function buildPromptData(db: DB, inp: BuildDataInput, components?: PromptComponentData[]): PromptData {
   const novel = getNovel(db, inp.novelId);
   const series = novel.seriesId ? getSeries(db, novel.seriesId) : null;
   // Band-Fassungen ersetzen gleichnamige Serien-Einträge; Verweise auf diese zeigen dann auf die Band-Fassung
-  const { entries: codex, redirect } = effectiveCodex(listCodexForNovel(db, novel.id));
+  const { entries: baseCodex, redirect } = effectiveCodex(listCodexForNovel(db, novel.id));
   const r = (id: string | null | undefined) => (id ? (redirect.get(id) ?? id) : (id ?? null));
   let acts = loadActs(db, novel.id, inp.sceneId && inp.sceneText != null ? { id: inp.sceneId, text: inp.sceneText } : undefined);
+  // Kodex im Stand an dieser Stelle der Geschichte (Kodex-Änderungen im Text)
+  const timeline = loadCodexTimeline(db, novel.id);
+  const position = codexPosition(inp, acts);
+  const resolved = resolveCodexAt(baseCodex, timeline, position, redirect);
+  const codex = resolved.entries;
   let inputs = inp.inputs ?? {};
   if (redirect.size) {
     acts = acts.map((a) => ({ ...a, chapters: a.chapters.map((c) => ({ ...c, scenes: c.scenes.map((sc) => ({ ...sc, povCharacterId: r(sc.povCharacterId) })) })) }));
@@ -114,6 +147,8 @@ export function buildPromptData(db: DB, inp: BuildDataInput, components?: Prompt
     selection: inp.selection ?? '',
     inputs,
     pinnedCodexIds: (inp.pinnedCodexIds ?? []).map((id) => r(id)!),
+    codexChangeCounts: resolved.applied,
+    codexHistory: codexHistoryAt(timeline, position, redirect),
     chat: inp.chat,
   };
 }
@@ -223,6 +258,8 @@ export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: strin
       sceneText: req.sceneText,
       inputs: scaled.inputs,
       pinnedCodexIds: req.pinnedCodexIds,
+      codexChanges: Array.isArray(req.codexChanges) ? req.codexChanges : null,
+      codexAsOfSceneId: typeof req.codexAsOfSceneId === 'string' ? req.codexAsOfSceneId : null,
       chat: req.chatHistory || req.kind === 'chat' ? { history: req.chatHistory ?? [], message: req.message ?? '' } : undefined,
     },
     components,

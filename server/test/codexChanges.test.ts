@@ -1,0 +1,324 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { CodexTimeline, Outline, PMDoc, PMNode, Prompt } from '@novelmaker/shared';
+import { buildApp } from '../src/app';
+import { openDb, type DB } from '../src/db';
+import { seedBuiltins } from '../src/repo/prompts';
+
+let db: DB;
+let app: FastifyInstance;
+
+async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await app.inject({ method: method as any, url, payload: body as any });
+  if (res.statusCode >= 400) throw new Error(`${method} ${url} → ${res.statusCode} ${res.body}`);
+  return res.json() as T;
+}
+
+const para = (text: string): PMNode => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const change = (id: string, text: string, targets: unknown[], excluded: string[] = []): PMNode => ({
+  type: 'codexChange',
+  attrs: { id, targets, excluded },
+  content: [{ type: 'text', text }],
+});
+const doc = (...content: PMNode[]): PMDoc => ({ type: 'doc', content });
+
+beforeAll(async () => {
+  db = openDb(':memory:');
+  seedBuiltins(db);
+  app = await buildApp(db, { serveWeb: false });
+});
+
+afterAll(async () => {
+  await app.close();
+  db.close();
+});
+
+describe('Kodex-Änderungen', () => {
+  let novelId = '';
+  let scenes: string[] = [];
+  let anna: any;
+  let ben: any;
+  let clara: any;
+  let beat: Prompt;
+
+  /** Alle Nachrichten der Beat-Vorschau als ein Text */
+  const preview = async (nid: string, sceneId: string, extra: Record<string, unknown> = {}) => {
+    const r = await api('POST', '/api/preview', { kind: 'beat', promptId: beat.id, novelId: nid, sceneId, message: 'Anna, Ben und Clara reden.', textBefore: '', ...extra });
+    return { text: r.messages.map((m: any) => m.content).join('\n'), codex: r.codex as { name: string; changes?: number }[] };
+  };
+
+  it('Grundgerüst: drei Kapitel, Änderung in Kapitel 2 für Anna und Ben (Clara bewusst nicht)', async () => {
+    beat = (await api<Prompt[]>('GET', '/api/prompts')).find((p) => p.builtinKey === 'beat')!;
+    const n = await api('POST', '/api/novels', { title: 'Fortschreibung' });
+    novelId = n.id;
+    anna = await api('POST', `/api/novels/${novelId}/codex`, { name: 'Anna', description: 'Ein normales Mädchen.', fields: [{ key: 'Rang', value: 'keiner' }] });
+    ben = await api('POST', `/api/novels/${novelId}/codex`, { name: 'Ben', description: 'Bäcker.' });
+    clara = await api('POST', `/api/novels/${novelId}/codex`, { name: 'Clara', description: 'Nachbarin.' });
+    let o = await api<Outline>('GET', `/api/novels/${novelId}/outline`);
+    const actId = o.acts[0].id;
+    await api('POST', '/api/chapters', { actId });
+    await api('POST', '/api/chapters', { actId });
+    o = await api<Outline>('GET', `/api/novels/${novelId}/outline`);
+    scenes = o.acts[0].chapters.map((c) => c.scenes[0].id);
+    await api('PATCH', `/api/scenes/${scenes[1]}`, {
+      content: doc(
+        para('Anna küsste Ben, Clara sah weg.'),
+        change(
+          'k1',
+          'Anna und Ben haben sich geküsst.',
+          [
+            { entryId: anna.id, target: 'description', mode: 'add' },
+            { entryId: ben.id, target: 'description', mode: 'add' },
+          ],
+          [clara.id],
+        ),
+        para('Danach erwachte ihre Magie.'),
+        change('k2', 'Kernbildung', [{ entryId: anna.id, target: 'field:Rang', mode: 'replace' }]),
+      ),
+    });
+    // Block zählt nicht als Text
+    expect((await api('GET', `/api/scenes/${scenes[1]}`)).text).toBe('Anna küsste Ben, Clara sah weg.\n\nDanach erwachte ihre Magie.');
+  });
+
+  it('Verlauf: Änderungen mit Fundstelle in Erzählreihenfolge', async () => {
+    const tl = await api<CodexTimeline>('GET', `/api/novels/${novelId}/codex-changes`);
+    expect(tl.scenes).toEqual(scenes);
+    expect(tl.changes.map((c) => [c.id, c.label, c.sceneId])).toEqual([
+      ['k1', 'Chapter 2', scenes[1]],
+      ['k2', 'Chapter 2', scenes[1]],
+    ]);
+  });
+
+  it('Prompt: früher kein Kuss, danach bei Anna und Ben, nie bei Clara', async () => {
+    const before = await preview(novelId, scenes[0]);
+    expect(before.text).not.toContain('geküsst');
+    expect(before.text).toContain('Rang: keiner');
+    const after = await preview(novelId, scenes[2]);
+    expect(after.text.match(/Anna und Ben haben sich geküsst\./g)).toHaveLength(2);
+    expect(after.text).toContain('Rang: Kernbildung');
+    expect(after.text).toContain('Nachbarin.');
+    expect(after.codex.find((c) => c.name === 'Anna')?.changes).toBe(2);
+    expect(after.codex.find((c) => c.name === 'Clara')?.changes).toBeUndefined();
+  });
+
+  it('Cursor in der Szene: nur Blöcke davor zählen, auch ungespeicherte', async () => {
+    const atStart = await preview(novelId, scenes[1], { codexChanges: [] });
+    expect(atStart.text).not.toContain('geküsst');
+    const between = await preview(novelId, scenes[1], {
+      codexChanges: [{ id: 'k1', text: 'Anna und Ben sind jetzt ein Paar.', targets: [{ entryId: anna.id, target: 'description', mode: 'add' }] }],
+    });
+    expect(between.text).toContain('sind jetzt ein Paar');
+    expect(between.text).toContain('Rang: keiner');
+    // ohne Angabe: Ende der Szene
+    expect((await preview(novelId, scenes[1])).text).toContain('Rang: Kernbildung');
+  });
+
+  it('Rückblende: Kodex-Stand wie zu Beginn einer früheren Szene; Chat mit gewähltem Stand', async () => {
+    await api('PATCH', `/api/scenes/${scenes[2]}`, { codexAsOfSceneId: scenes[1] });
+    expect((await api('GET', `/api/scenes/${scenes[2]}`)).codexAsOfSceneId).toBe(scenes[1]);
+    expect((await preview(novelId, scenes[2])).text).not.toContain('geküsst');
+    expect((await api<CodexTimeline>('GET', `/api/novels/${novelId}/codex-changes`)).asOf).toEqual({ [scenes[2]]: scenes[1] });
+    await api('PATCH', `/api/scenes/${scenes[2]}`, { codexAsOfSceneId: null });
+    expect((await preview(novelId, scenes[2])).text).toContain('geküsst');
+    // Chat: Stand nach Szene 1 bzw. Ende
+    const chat = (asOf: string | null) =>
+      api('POST', '/api/preview', { kind: 'chat', promptId: beat.id, novelId, message: 'Anna', codexAsOfSceneId: asOf }).then((r) => r.messages.map((m: any) => m.content).join('\n'));
+    expect(await chat(scenes[0])).not.toContain('Kernbildung');
+    expect(await chat(scenes[1])).toContain('Kernbildung');
+    expect(await chat(null)).toContain('Kernbildung');
+    const thread = await api('POST', `/api/novels/${novelId}/chats`, {});
+    expect(thread.codexAsOfSceneId).toBeNull();
+    expect((await api('PATCH', `/api/chats/${thread.id}`, { codexAsOfSceneId: scenes[0] })).codexAsOfSceneId).toBe(scenes[0]);
+  });
+
+  it('codex.history / codex.upcoming: bisherige und kommende Änderungen mit Stelle', async () => {
+    const tpl = (sceneId: string, extra: Record<string, unknown> = {}) =>
+      api('POST', '/api/preview', {
+        kind: 'preview',
+        prompt: { type: 'scene-beat-completion', name: 'T', inputs: [], messages: [{ type: 'user', text: 'H:\n{codex.history("Anna")}\nU:\n{codex.upcoming("Anna")}' }] },
+        novelId,
+        sceneId,
+        textBefore: '',
+        ...extra,
+      }).then((r) => r.messages[0].content as string);
+    expect(await tpl(scenes[0])).toBe('H:\n\nU:\n- Chapter 2: Anna und Ben haben sich geküsst.\n- Chapter 2: Rang: Kernbildung');
+    expect(await tpl(scenes[2])).toBe('H:\n- Chapter 2: Anna und Ben haben sich geküsst.\n- Chapter 2: Rang: Kernbildung\nU:');
+    // Cursor zwischen den beiden Blöcken
+    const between = await tpl(scenes[1], {
+      textBefore: 'x',
+      codexChanges: [{ id: 'k1', text: 'Anna und Ben haben sich geküsst.', targets: [{ entryId: anna.id, target: 'description', mode: 'add' }] }],
+    });
+    expect(between).toBe('H:\n- Chapter 2: Anna und Ben haben sich geküsst.\nU:\n- Chapter 2: Rang: Kernbildung');
+  });
+
+  it('Chat ohne Szene: Ende; Szene vor der KI verborgen: ihre Änderungen zählen nicht', async () => {
+    const chat = await api('POST', '/api/preview', { kind: 'preview', promptId: beat.id, novelId, message: 'Anna' });
+    expect(chat.messages.map((m: any) => m.content).join('\n')).toContain('Kernbildung');
+    await api('PATCH', `/api/scenes/${scenes[1]}`, { hideFromAI: true });
+    expect((await preview(novelId, scenes[2])).text).not.toContain('Kernbildung');
+    expect((await api<CodexTimeline>('GET', `/api/novels/${novelId}/codex-changes`)).changes.every((c) => c.ignored)).toBe(true);
+    await api('PATCH', `/api/scenes/${scenes[1]}`, { hideFromAI: false });
+  });
+
+  it('Serie: Änderungen aus Band 1 gelten in Band 2; eine Band-Fassung beginnt neu', async () => {
+    const series = await api('POST', `/api/novels/${novelId}/convert-to-series`, { title: 'Reihe', codexIds: [anna.id, ben.id, clara.id] });
+    const v2 = await api('POST', `/api/series/${series.id}/volumes`, {});
+    const o2 = await api<Outline>('GET', `/api/novels/${v2.id}/outline`);
+    const s2 = o2.acts[0].chapters[0].scenes[0].id;
+    await api('PATCH', `/api/scenes/${s2}`, {
+      content: doc(para('Ben backt.'), change('k3', 'Ben ist jetzt Bürgermeister.', [{ entryId: ben.id, target: 'description', mode: 'add' }])),
+    });
+    const tl = await api<CodexTimeline>('GET', `/api/novels/${v2.id}/codex-changes`);
+    expect(tl.changes.map((c) => [c.id, c.label, c.previousVolume])).toEqual([
+      ['k1', 'Volume 1 · Chapter 2', true],
+      ['k2', 'Volume 1 · Chapter 2', true],
+      ['k3', 'Chapter 1', false],
+    ]);
+    let r = await preview(v2.id, s2);
+    expect(r.text).toContain('Rang: Kernbildung');
+    expect(r.text).toContain('Bäcker.\n\nAnna und Ben haben sich geküsst.\n\nBen ist jetzt Bürgermeister.');
+    // Band-Fassung von Ben: Ausgangsstand für Band 2, Änderungen aus Band 1 nicht mehr, die aus Band 2 schon
+    await api('POST', `/api/novels/${v2.id}/codex`, { name: 'Ben', description: 'Ben in Band 2.' });
+    r = await preview(v2.id, s2);
+    expect(r.text).toContain('Ben in Band 2.\n\nBen ist jetzt Bürgermeister.');
+    // Band 1 sieht die Änderung aus Band 2 nicht
+    expect((await preview(novelId, scenes[2])).text).not.toContain('Bürgermeister');
+  });
+
+  it('Zusammenführen von Einträgen hängt die Ziele im Szenentext um', async () => {
+    const n = await api('POST', '/api/novels', { title: 'Zusammenführen' });
+    const dora = await api('POST', `/api/novels/${n.id}/codex`, { name: 'Dora', description: 'Ärztin' });
+    const series = await api('POST', `/api/novels/${n.id}/convert-to-series`, { title: 'Z-Serie', codexIds: [dora.id] });
+    const v2 = await api('POST', `/api/series/${series.id}/volumes`, {});
+    const copy = await api('POST', `/api/novels/${v2.id}/codex`, { name: 'Dora', description: 'Ärztin' });
+    const s = (await api<Outline>('GET', `/api/novels/${v2.id}/outline`)).acts[0].chapters[0].scenes[0].id;
+    await api('PATCH', `/api/scenes/${s}`, { content: doc(change('k9', 'Chefärztin', [{ entryId: copy.id, target: 'field:Stelle', mode: 'replace' }])) });
+    await api('POST', `/api/novels/${v2.id}/codex/merge-duplicates`);
+    const tl = await api<CodexTimeline>('GET', `/api/novels/${v2.id}/codex-changes`);
+    expect(tl.changes[0].targets[0].entryId).toBe(dora.id);
+    const end = await api('POST', '/api/preview', { kind: 'preview', promptId: beat.id, novelId: v2.id, message: 'Dora' });
+    expect(end.messages.map((m: any) => m.content).join('\n')).toContain('Stelle: Chefärztin');
+  });
+});
+
+describe('KI-Vorschläge für Kodex-Änderungen', () => {
+  it('Prompt mit Stand zu Beginn der Szene; Antwort wird auf Einträge abgebildet', async () => {
+    const { createServer } = await import('node:http');
+    let lastBody: any = null;
+    const answer = JSON.stringify({
+      changes: [
+        { text: 'Lena hat Tom verziehen.', after: 'Ich verzeihe dir', targets: [{ entry: 'E1' }, { entry: 'E2' }] },
+        { text: 'Zauberstab', targets: [{ entry: 'E1', target: 'field:Inventar', mode: 'addItem' }] },
+      ],
+    });
+    const llm = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        lastBody = JSON.parse(body);
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '```json\n' + answer + '\n```' } }] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
+        res.end('data: [DONE]\n\n');
+      });
+    });
+    await new Promise<void>((r) => llm.listen(0, '127.0.0.1', () => r()));
+    try {
+      const port = (llm.address() as { port: number }).port;
+      const prov = await api('POST', '/api/providers', { name: 'Mock', kind: 'custom', baseUrl: `http://127.0.0.1:${port}/v1` });
+      const n = await api('POST', '/api/novels', { title: 'Vorschläge', language: 'German' });
+      await api('PATCH', `/api/novels/${n.id}`, { settings: { codexListFields: true } });
+      const lena = await api('POST', `/api/novels/${n.id}/codex`, { name: 'Lena', description: 'Bibliothekarin.', fields: [{ key: 'Inventar', value: 'Schlüssel', list: true }] });
+      const tom = await api('POST', `/api/novels/${n.id}/codex`, { name: 'Tom', description: 'Lenas Bruder.' });
+      await api('POST', `/api/novels/${n.id}/codex`, { name: 'Ole', description: 'Kommt hier nicht vor.' });
+      const o = await api<Outline>('GET', `/api/novels/${n.id}/outline`);
+      const actId = o.acts[0].id;
+      await api('POST', '/api/chapters', { actId });
+      const o2 = await api<Outline>('GET', `/api/novels/${n.id}/outline`);
+      const [s1, s2] = o2.acts[0].chapters.map((c) => c.scenes[0].id);
+      await api('PATCH', `/api/scenes/${s1}`, { content: doc(para('Lena stritt mit Tom.'), change('a1', 'Lena und Tom reden nicht mehr miteinander.', [{ entryId: lena.id, target: 'description', mode: 'add' }])) });
+      // ungespeicherter Inhalt aus dem Editor, mit einer schon notierten Änderung
+      const content = doc(para('„Ich verzeihe dir“, sagte Lena zu Tom.'), change('a2', 'Tom hat sich entschuldigt.', [{ entryId: tom.id, target: 'description', mode: 'add' }]));
+      const r = await api('POST', `/api/scenes/${s2}/codex-suggestions`, { model: { providerId: prov.id, modelId: 'mock/json' }, content });
+      expect(r.suggestions).toEqual([
+        {
+          text: 'Lena hat Tom verziehen.',
+          after: 'Ich verzeihe dir',
+          targets: [
+            { entryId: lena.id, target: 'description', mode: 'add' },
+            { entryId: tom.id, target: 'description', mode: 'add' },
+          ],
+        },
+        { text: 'Zauberstab', after: null, targets: [{ entryId: lena.id, target: 'field:Inventar', mode: 'addItem' }] },
+      ]);
+      const prompt = lastBody.messages.map((m: any) => m.content).join('\n');
+      expect(prompt).toContain('Lena und Tom reden nicht mehr miteinander.'); // Stand zu Beginn der Szene
+      expect(prompt).toContain('- Inventar (list): Schlüssel');
+      expect(prompt).toContain('<already_recorded>\n- "Tom hat sich entschuldigt." → Tom');
+      expect(prompt).toContain('„Ich verzeihe dir“, sagte Lena zu Tom.');
+      expect(prompt).toContain('in German');
+      expect(prompt).not.toContain('Ole');
+      const logs = await api('GET', '/api/logs?limit=5');
+      expect(logs[0].kind).toBe('codex-suggest');
+      // Szene ohne Text
+      const empty = await app.inject({ method: 'POST', url: `/api/scenes/${s2}/codex-suggestions`, payload: { model: { providerId: prov.id, modelId: 'mock/json' }, content: doc() } });
+      expect(empty.statusCode).toBe(400);
+    } finally {
+      llm.close();
+    }
+  });
+});
+
+describe('Verdichten und Einfügen', () => {
+  it('fügt eine Kodex-Änderung hinter einen Block bzw. ans Ende ein (mit Version) und verdichtet per KI', async () => {
+    const { createServer } = await import('node:http');
+    let lastBody: any = null;
+    const llm = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        lastBody = JSON.parse(body);
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '```\nKai ist ein Drache, der mit Mia verlobt ist.\n```' } }] })}\n\n`);
+        res.end('data: [DONE]\n\n');
+      });
+    });
+    await new Promise<void>((r) => llm.listen(0, '127.0.0.1', () => r()));
+    try {
+      const port = (llm.address() as { port: number }).port;
+      const prov = await api('POST', '/api/providers', { name: 'Mock2', kind: 'custom', baseUrl: `http://127.0.0.1:${port}/v1` });
+      const n = await api('POST', '/api/novels', { title: 'Verdichten', language: 'German' });
+      const kai = await api('POST', `/api/novels/${n.id}/codex`, { name: 'Kai', description: 'Ein Junge.' });
+      const s = (await api<Outline>('GET', `/api/novels/${n.id}/outline`)).acts[0].chapters[0].scenes[0].id;
+      await api('PATCH', `/api/scenes/${s}`, {
+        content: doc(para('Kai verwandelte sich.'), change('c1', 'Kai ist ein Drache.', [{ entryId: kai.id, target: 'description', mode: 'add' }]), para('Ende.')),
+      });
+      const r = await api('POST', `/api/codex/${kai.id}/condense`, { novelId: n.id, model: { providerId: prov.id, modelId: 'x' }, description: 'Ein Junge.\n\nKai ist ein Drache.' });
+      expect(r.text).toBe('Kai ist ein Drache, der mit Mia verlobt ist.');
+      expect(lastBody.messages[1].content).toContain('Write in German');
+      expect(lastBody.messages[1].content).toContain('Ein Junge.\n\nKai ist ein Drache.');
+      // hinter den Block c1
+      await api('POST', `/api/scenes/${s}/codex-changes`, { afterId: 'c1', text: r.text, targets: [{ entryId: kai.id, target: 'description', mode: 'replace' }] });
+      // unbekannter Block: ans Ende
+      await api('POST', `/api/scenes/${s}/codex-changes`, { afterId: 'gibtsnicht', text: 'Kai fliegt.', targets: [{ entryId: kai.id, target: 'description', mode: 'add' }] });
+      const scene = await api('GET', `/api/scenes/${s}`);
+      expect(scene.content.content.map((x: any) => [x.type, x.content?.[0]?.text])).toEqual([
+        ['paragraph', 'Kai verwandelte sich.'],
+        ['codexChange', 'Kai ist ein Drache.'],
+        ['codexChange', 'Kai ist ein Drache, der mit Mia verlobt ist.'],
+        ['paragraph', 'Ende.'],
+        ['codexChange', 'Kai fliegt.'],
+      ]);
+      expect((await api('GET', `/api/scenes/${s}/snapshots`)).length).toBeGreaterThan(0);
+      const end = await api('POST', '/api/preview', { kind: 'preview', promptId: (await api<Prompt[]>('GET', '/api/prompts')).find((p) => p.builtinKey === 'beat')!.id, novelId: n.id, message: 'Kai' });
+      const text = end.messages.map((m: any) => m.content).join('\n');
+      expect(text).toContain('Kai ist ein Drache, der mit Mia verlobt ist.\n\nKai fliegt.');
+      expect(text).not.toContain('Ein Junge.');
+      // ohne Text oder Ziel: Fehler
+      const bad = await app.inject({ method: 'POST', url: `/api/scenes/${s}/codex-changes`, payload: { text: 'x', targets: [] } });
+      expect(bad.statusCode).toBe(400);
+    } finally {
+      llm.close();
+    }
+  });
+});

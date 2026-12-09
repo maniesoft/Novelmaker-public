@@ -20,6 +20,7 @@ import {
   type OutlineKind,
 } from './OutlineTree';
 import { t, tn } from '../lib/i18n';
+import { SubplotOverview } from './SubplotOverview';
 
 export function PlanPage() {
   const { novelId = '' } = useParams();
@@ -57,6 +58,7 @@ export function PlanPage() {
             {t('Generate summaries')}
           </Button>
         </div>
+        <SubplotOverview novelId={novelId} outline={outline} mentions={mentions} />
         {outline.acts.map((act, ai) => (
           <div key={act.id} className="mb-8">
             {showActs && (
