@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { CodexMatcher, t, type CodexChangeTarget, type ModelRef, type PMDoc, type Snippet } from '@novelmaker/shared';
+import { CodexMatcher, matchStateByScene, t, type CodexChangeTarget, type ModelRef, type PMDoc, type Snippet } from '@novelmaker/shared';
 import type { AppContext } from '../app';
 import * as C from '../repo/codex';
 import { getOutline } from '../repo/novels';
@@ -63,16 +63,18 @@ export function registerCodexRoutes(app: FastifyInstance, { db }: AppContext) {
   /** In welchen Szenen wird ein Eintrag erwähnt? */
   app.get<{ Params: P; Querystring: { novelId: string } }>('/api/codex/:id/mentions', async (req) => {
     const entry = C.getCodex(db, req.params.id);
-    const matcher = new CodexMatcher([{ ...entry, inclusion: 'auto' }]);
     const outline = getOutline(db, req.query.novelId);
     const acts = loadActs(db, req.query.novelId);
+    // mit dem Stand je Szene (Aliase aus Kodex-Änderungen); Einbindung egal – gefragt ist jede Erwähnung
+    const sceneIds = acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes.map((s) => s.id)));
+    const matchers = matchStateByScene([entry], loadCodexTimeline(db, req.query.novelId), sceneIds, (es) => new CodexMatcher(es.map((e) => ({ ...e, inclusion: 'auto' as const }))));
     const out: { sceneId: string; chapterTitle: string; sceneIndex: number; count: number }[] = [];
     let chNo = 0;
     acts.forEach((a) =>
       a.chapters.forEach((ch) => {
         chNo++;
         ch.scenes.forEach((s, i) => {
-          const count = matcher.findMentions(s.text).length;
+          const count = matchers.get(s.id)!.findMentions(s.text).length;
           if (count) out.push({ sceneId: s.id, chapterTitle: ch.title || t('Chapter {n}', { n: chNo }), sceneIndex: i + 1, count });
         });
       }),

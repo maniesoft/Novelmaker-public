@@ -303,7 +303,65 @@ export function deleteAct(db: DB, id: string) {
   if (!r) notFound(t('Act not found'));
   const count = (db.prepare('SELECT COUNT(*) AS n FROM acts WHERE novel_id = ?').get(r.novel_id) as Row).n;
   if (count <= 1) throw new HttpError(400, t('The last act can’t be deleted.'));
-  db.prepare('DELETE FROM acts WHERE id = ?').run(id);
+  deleteKeepingCodexRefs(db, 'act', id, () => db.prepare('DELETE FROM acts WHERE id = ?').run(id));
+}
+
+// ---------------------------------------------------------------- Kodex-Stand-Verweise beim Löschen
+
+/** Szenen eines Romans in Erzählreihenfolge (wie im Kodex-Verlauf). */
+function narrativeSceneIds(db: DB, novelId: string): string[] {
+  return (
+    db
+      .prepare(
+        `SELECT s.id FROM scenes s JOIN chapters c ON c.id = s.chapter_id JOIN acts a ON a.id = c.act_id
+         WHERE a.novel_id = ? ORDER BY a.sort_order, a.rowid, c.sort_order, c.rowid, s.sort_order, s.rowid`,
+      )
+      .all(novelId) as Row[]
+  ).map((r) => r.id as string);
+}
+
+/**
+ * Verweise auf Szenen, die gleich gelöscht werden, umhängen – sonst gälte still ein anderer Kodex-Stand.
+ * Rückblenden („Stand wie zu Beginn von …“) zeigen danach auf die nächste verbleibende Szene: Deren Beginn hat denselben
+ * Stand, weil die Kodex-Änderungen der gelöschten Szenen wegfallen. Chats („Stand nach …“) entsprechend auf die vorige.
+ * Gibt es keine solche Szene, fällt der Verweis weg (Rückblende: Stand an der eigenen Stelle; Chat: automatisch).
+ */
+function detachCodexStateRefs(db: DB, novelId: string, deleted: string[]) {
+  const gone = new Set(deleted);
+  const next = new Map<string, string>();
+  const prev = new Map<string, string>();
+  let pending: string[] = [];
+  let last: string | null = null;
+  for (const id of narrativeSceneIds(db, novelId)) {
+    if (gone.has(id)) {
+      pending.push(id);
+      if (last) prev.set(id, last);
+    } else {
+      for (const p of pending) next.set(p, id);
+      pending = [];
+      last = id;
+    }
+  }
+  const scenes = db.prepare('UPDATE scenes SET codex_as_of = ? WHERE codex_as_of = ?');
+  const chats = db.prepare('UPDATE chat_threads SET codex_as_of = ? WHERE codex_as_of = ?');
+  for (const id of gone) {
+    scenes.run(next.get(id) ?? null, id);
+    chats.run(prev.get(id) ?? null, id);
+  }
+  // Rückblende, die jetzt auf sich selbst zeigt: gleichbedeutend mit „Stand an dieser Stelle“
+  db.prepare('UPDATE scenes SET codex_as_of = NULL WHERE codex_as_of = id').run();
+}
+
+/** Akt, Kapitel oder Szene löschen und vorher die Kodex-Stand-Verweise auf die betroffenen Szenen umhängen. */
+function deleteKeepingCodexRefs(db: DB, level: 'act' | 'chapter' | 'scene', id: string, del: () => void) {
+  const col = level === 'act' ? 'a.id' : level === 'chapter' ? 'c.id' : 's.id';
+  db.transaction(() => {
+    const rows = db
+      .prepare(`SELECT s.id, a.novel_id FROM scenes s JOIN chapters c ON c.id = s.chapter_id JOIN acts a ON a.id = c.act_id WHERE ${col} = ?`)
+      .all(id) as Row[];
+    if (rows.length) detachCodexStateRefs(db, rows[0].novel_id, rows.map((r) => r.id as string));
+    del();
+  })();
 }
 
 // ---------------------------------------------------------------- Kapitel
@@ -327,7 +385,7 @@ export function moveChapter(db: DB, id: string, actId: string | undefined, index
 }
 
 export function deleteChapter(db: DB, id: string) {
-  db.prepare('DELETE FROM chapters WHERE id = ?').run(id);
+  deleteKeepingCodexRefs(db, 'chapter', id, () => db.prepare('DELETE FROM chapters WHERE id = ?').run(id));
 }
 
 // ---------------------------------------------------------------- Szenen
@@ -388,7 +446,7 @@ export function moveScene(db: DB, id: string, chapterId: string | undefined, ind
 }
 
 export function deleteScene(db: DB, id: string) {
-  db.prepare('DELETE FROM scenes WHERE id = ?').run(id);
+  deleteKeepingCodexRefs(db, 'scene', id, () => db.prepare('DELETE FROM scenes WHERE id = ?').run(id));
 }
 
 /**
@@ -402,14 +460,24 @@ export function splitScene(db: DB, id: string, data: { before: PMDoc; after: PMD
     updateScene(db, id, { content: data.before });
     const siblings = (db.prepare('SELECT id FROM scenes WHERE chapter_id = ? ORDER BY sort_order, rowid').all(scene.chapterId) as Row[]).map((r) => r.id as string);
     const pos = siblings.indexOf(id);
+    // Die zweite Hälfte gehört zur selben Szene: Blickwinkel, Labels, KI-Sichtbarkeit und Kodex-Stand (Rückblende)
+    // übernehmen. Die Zusammenfassung nicht – sie beschreibt die ganze bisherige Szene.
+    const inherit = (secondId: string) => {
+      const { povCharacterId, povType, labels, hideFromAI, codexAsOfSceneId } = scene;
+      updateRow(db, 'scenes', secondId, { povCharacterId, povType, labels, hideFromAI, codexAsOfSceneId }, SCENE_SPEC);
+      // Chats mit „Kodex-Stand nach dieser Szene“: Das bisherige Szenenende ist jetzt das Ende der zweiten Hälfte.
+      db.prepare('UPDATE chat_threads SET codex_as_of = ? WHERE codex_as_of = ?').run(secondId, id);
+    };
     if (data.mode === 'scene') {
       const s = createScene(db, scene.chapterId, { content: data.after, index: pos + 1, title: data.title });
+      inherit(s.id);
       return { sceneId: s.id };
     }
     const ch = db.prepare('SELECT * FROM chapters WHERE id = ?').get(scene.chapterId) as Row;
     const chapters = (db.prepare('SELECT id FROM chapters WHERE act_id = ? ORDER BY sort_order, rowid').all(ch.act_id) as Row[]).map((r) => r.id as string);
     const newCh = createChapter(db, ch.act_id, { title: data.title ?? '', index: chapters.indexOf(ch.id) + 1 });
     const s = createScene(db, newCh.id, { content: data.after });
+    inherit(s.id);
     siblings.slice(pos + 1).forEach((sid, i) => {
       db.prepare('UPDATE scenes SET chapter_id = ?, sort_order = ? WHERE id = ?').run(newCh.id, i + 1, sid);
     });

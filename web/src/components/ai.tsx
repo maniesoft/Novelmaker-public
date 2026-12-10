@@ -677,7 +677,9 @@ export function FinishNote({ finish, className }: { finish: string | null | unde
         ? t('Shortened to the last complete sentence: the length limit from the “Words” input was reached (words × factor + buffer). Increase the factor or buffer in Settings to allow longer texts.')
         : finish === 'length-reasoning'
           ? t('Cut off: the model used up max_tokens while thinking. Increase the thinking reserve in Settings.')
-          : null;
+          : finish === 'incomplete'
+            ? t('The response ended unexpectedly — the text may be incomplete. Check the end or generate again.')
+            : null;
   return text ? <div className={cn('text-xs text-amber-700', className)}>{text}</div> : null;
 }
 

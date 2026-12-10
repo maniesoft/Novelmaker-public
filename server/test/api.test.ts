@@ -96,7 +96,29 @@ beforeAll(async () => {
         return;
       }
       lastLlmBody = JSON.parse(body);
+      // Server ignoriert stream=true und antwortet mit fertigem JSON (mit Nachdenken und Abschlussgrund)
+      if (lastLlmBody.model === 'test/plainjson') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({ choices: [{ message: { content: 'Fertiger Text.', reasoning_content: 'Erst nachdenken.' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+        );
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      // Verbindung endet mitten in der Antwort: weder finish_reason noch [DONE]
+      if (lastLlmBody.model === 'test/cutoff') {
+        res.write(sseData({ choices: [{ delta: { content: 'Ein halber ' } }] }));
+        res.end(sseData({ choices: [{ delta: { content: 'Satz' } }] }));
+        return;
+      }
+      // kaputte Datenzeile mitten im Stream, danach regulärer Abschluss
+      if (lastLlmBody.model === 'test/garbled') {
+        res.write(sseData({ choices: [{ delta: { content: 'Anfang ' } }] }));
+        res.write('data: {"choices":[{"delta":{"content":"verlo\n\n');
+        res.write(sseData({ choices: [{ delta: { content: 'Ende.' }, finish_reason: 'stop' }] }));
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       if (lastLlmBody.model === 'test/thinker') return void (thinkerClosedEarly = streamThinker(res, 400, 'stop'));
       // denkt, bis max_tokens erreicht ist, ohne sichtbaren Text
       if (lastLlmBody.model === 'test/overthinker') return void (thinkerClosedEarly = streamThinker(res, 0, 'length'));
@@ -469,7 +491,7 @@ describe('API', () => {
     expect(done.data.cost).toBeCloseTo(100 * 0.000001 + 20 * 0.000002);
     // sichtbare Grenze 400 × 2 + 300 plus Reserve fürs Nachdenken, gedeckelt durchs Kontextfenster (8000)
     const promptTokens = events[0].data.promptTokens;
-    expect(lastLlmBody.max_tokens).toBe(Math.max(1100, Math.min(1100 + 8000, Math.floor(8000 * 0.95) - promptTokens)));
+    expect(lastLlmBody.max_tokens).toBe(Math.min(1100 + 8000, Math.floor(8000 * 0.95) - promptTokens));
     expect(lastLlmBody.max_tokens).toBeGreaterThan(1100);
     expect(lastLlmBody.stream).toBe(true);
     const logs = await api('GET', '/api/logs');
@@ -527,7 +549,7 @@ describe('API', () => {
         .filter((e) => e.event === 'reasoning')
         .map((e) => e.data.text)
         .join('');
-      return { text, reasoning, done: events.find((e) => e.event === 'done')!.data };
+      return { text, reasoning, meta: events.find((e) => e.event === 'meta')!.data, done: events.find((e) => e.event === 'done')!.data };
     };
 
     // 10 Wörter → sichtbar höchstens 10 × 2 + 300 = 320 Tokens (≈ 1120 Zeichen); das Nachdenken ist länger
@@ -563,12 +585,14 @@ describe('API', () => {
     expect(o.text).toBe('');
     expect(o.done.finish).toBe('length-reasoning');
 
-    // max_tokens nie über der maximalen Antwortlänge des Modells, aber nie unter der sichtbaren Grenze
+    // max_tokens nie über der maximalen Antwortlänge des Modells – auch nicht, wenn „Words“ mehr verlangt (dann mit Hinweis)
     await api('POST', `/api/providers/${prov.id}/refresh`);
-    await generate('test/small', 10);
+    const small = await generate('test/small', 10);
     expect(lastLlmBody.max_tokens).toBe(2000);
-    await generate('test/small', 1000);
-    expect(lastLlmBody.max_tokens).toBe(1000 * 2 + 300);
+    expect(small.meta.warnings.some((w: any) => w.message.includes('2000'))).toBe(false);
+    const big = await generate('test/small', 1000);
+    expect(lastLlmBody.max_tokens).toBe(2000);
+    expect(big.meta.warnings.some((w: any) => w.level === 'warning' && w.message.includes('2300') && w.message.includes('2000'))).toBe(true);
 
     // ohne Reserve wie früher
     await api('PATCH', '/api/settings', { reasoningReserve: 0 });
@@ -837,6 +861,80 @@ describe('API', () => {
     expect((await api('GET', '/api/settings')).language).toBe('de');
     // ungültige Sprache wird ignoriert
     expect((await api('PATCH', '/api/settings', { language: 'xx' })).language).toBe('de');
+  });
+
+  it('unvollständige oder kaputte Streams gelten nicht als Erfolg; fertiges JSON liefert Nachdenken und Abschlussgrund', async () => {
+    const providers = await api('GET', '/api/providers');
+    const prov = providers.find((p: any) => p.name === 'Mock');
+    const beat = (await api<Prompt[]>('GET', '/api/prompts')).find((p) => p.builtinKey === 'beat')!;
+    const generate = async (modelId: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/generate',
+        payload: { kind: 'beat', promptId: beat.id, model: { providerId: prov.id, modelId }, novelId, sceneId: outline.acts[0].chapters[0].scenes[0].id, message: 'Weiter', textBefore: '', inputs: { Words: '50' } },
+      });
+      const events = sseEvents(res.body);
+      const join = (ev: string) =>
+        events
+          .filter((e) => e.event === ev)
+          .map((e) => e.data.text)
+          .join('');
+      const done = events.find((e) => e.event === 'done')!.data;
+      return { text: join('delta'), reasoning: join('reasoning'), done, log: await api('GET', `/api/logs/${done.logId}`) };
+    };
+
+    // Verbindung bricht ab: Text bleibt (mit Hinweis), im Protokoll aber als Fehler
+    const cut = await generate('test/cutoff');
+    expect(cut.text).toBe('Ein halber Satz');
+    expect(cut.done.finish).toBe('incomplete');
+    expect(cut.log.status).toBe('error');
+    expect(cut.log.error).toBeTruthy();
+    expect(cut.log.response).toBe('Ein halber Satz');
+
+    // kaputte Datenzeile: es fehlt ein Stück, obwohl der Anbieter regulär abschließt
+    const garbled = await generate('test/garbled');
+    expect(garbled.text).toBe('Anfang Ende.');
+    expect(garbled.done.finish).toBe('incomplete');
+    expect(garbled.log.status).toBe('error');
+
+    // Server ignoriert stream=true
+    const plain = await generate('test/plainjson');
+    expect(plain.text).toBe('Fertiger Text.');
+    expect(plain.reasoning).toBe('Erst nachdenken.');
+    expect(plain.done.finish).toBe('stop');
+    expect(plain.log.status).toBe('ok');
+    expect(plain.log.reasoning).toBe('Erst nachdenken.');
+  });
+
+  it('Zusammenfassungs-Job speichert keine unvollständige Antwort', async () => {
+    const providers = await api('GET', '/api/providers');
+    const prov = providers.find((p: any) => p.name === 'Mock');
+    const sceneId = outline.acts[0].chapters[0].scenes[0].id;
+    await api('PATCH', `/api/scenes/${sceneId}`, { summary: 'Bisherige Zusammenfassung.' });
+    const job = await api('POST', '/api/jobs/summaries', { novelId, model: { providerId: prov.id, modelId: 'test/cutoff' }, steps: { scenes: true, chapters: false, novel: false }, regenerate: true });
+    for (let i = 0; i < 50; i++) {
+      if ((await api('GET', `/api/jobs/${job.id}`)).status !== 'running') break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const j = await api('GET', `/api/jobs/${job.id}`);
+    expect(j.log.some((l: string) => l.startsWith('✗'))).toBe(true);
+    expect(j.log.some((l: string) => l.startsWith('✓'))).toBe(false);
+    expect((await api('GET', `/api/scenes/${sceneId}`)).summary).toBe('Bisherige Zusammenfassung.');
+  });
+
+  it('JSON-Export: mit Prompt-Fassungen je Sprache, ohne API-Schlüssel', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/backup/export.json' });
+    expect(res.statusCode).toBe(200);
+    const j = res.json();
+    expect(j.tables.prompt_texts.length).toBeGreaterThan(0);
+    expect(j.tables.prompt_texts.some((r: any) => r.lang === 'de')).toBe(true);
+    const mock = j.tables.providers.find((p: any) => p.name === 'Mock');
+    expect(mock.api_key).toBe('(removed)');
+    expect(res.body).not.toContain('sk-test-1234');
+    expect(res.body).not.toContain('vk-test-9876');
+    expect(j.note).toBeTruthy();
+    // in der Datenbank selbst bleibt der Schlüssel (Sicherungen funktionieren nach dem Wiederherstellen weiter)
+    expect((db.prepare("SELECT api_key FROM providers WHERE name = 'Mock'").get() as { api_key: string }).api_key).toBe('sk-test-1234');
   });
 
   it('Suche', async () => {

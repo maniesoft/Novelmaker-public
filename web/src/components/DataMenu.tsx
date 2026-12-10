@@ -2,16 +2,29 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Database, FolderCog, HardDriveDownload, Power, X } from 'lucide-react';
+import { flushAllSaves } from '../editor/scope';
 import { api } from '../lib/api';
 import { keys, queryClient, useSystem } from '../lib/queries';
 import { toast } from '../lib/store';
 import { Button, confirmDialog, formatDate, Menu, MenuItem } from './ui';
-import { t, tr } from '../lib/i18n';
+import { t, tn, tr } from '../lib/i18n';
 
 export async function backupNow() {
   try {
+    // erst die offenen Änderungen speichern, sonst fehlen sie in der Sicherung
+    const failed = await flushAllSaves();
     const r = await api.post<{ file: string | null }>('/api/backups');
-    toast.success(r.file ? t('Backup created: {file}', { file: r.file }) : t('No novels yet — nothing to back up.'));
+    if (!r.file) toast.success(t('No novels yet — nothing to back up.'));
+    else if (failed)
+      toast.error(
+        tn(
+          failed,
+          'Backup created: {file} — but the latest changes in {n} scene couldn’t be saved and are missing from it.',
+          'Backup created: {file} — but the latest changes in {n} scenes couldn’t be saved and are missing from it.',
+          { file: r.file },
+        ),
+      );
+    else toast.success(t('Backup created: {file}', { file: r.file }));
     void queryClient.invalidateQueries({ queryKey: keys.system });
   } catch (e) {
     toast.error(e);
@@ -28,6 +41,22 @@ export function DataMenu() {
       confirmLabel: t('Quit'),
     });
     if (!ok) return;
+    // offene Änderungen vor dem Beenden speichern – danach ist der Server weg
+    const failed = await flushAllSaves();
+    if (
+      failed &&
+      !(await confirmDialog({
+        title: t('Unsaved changes'),
+        message: tn(
+          failed,
+          'The latest changes in {n} scene couldn’t be saved. If you quit now, they will be lost.',
+          'The latest changes in {n} scenes couldn’t be saved. If you quit now, they will be lost.',
+        ),
+        confirmLabel: t('Quit anyway'),
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api.post('/api/system/shutdown');
       setStopped(true);

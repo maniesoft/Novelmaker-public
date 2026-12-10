@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { CodexMatcher, effectiveCodex, t, type AppSettings } from '@novelmaker/shared';
+import { CodexMatcher, effectiveCodex, matchStateByScene, t, type AppSettings } from '@novelmaker/shared';
 import type { AppContext } from '../app';
 import { listCodexForNovel, listSnippets } from '../repo/codex';
 import { getAppSettings, updateAppSettings } from '../repo/settings';
 import { exportJson, listBackups } from '../services/backup';
+import { loadCodexTimeline } from '../services/codexChanges';
 import type { SummaryJobOptions } from '../services/jobs';
 import { estimateSummaries } from '../services/jobs';
 import { loadActs } from '../services/promptdata';
@@ -83,11 +84,12 @@ export function registerMiscRoutes(app: FastifyInstance, { db, jobs }: AppContex
 
   /** Kodex-Erwähnungen je Szene (für die Plan-Ansicht). */
   app.get<{ Params: P }>('/api/novels/:id/mentions', async (req) => {
-    const entries = effectiveCodex(listCodexForNovel(db, req.params.id)).entries;
-    const matcher = new CodexMatcher(entries);
+    const { entries, redirect } = effectiveCodex(listCodexForNovel(db, req.params.id));
+    const scenes = loadActs(db, req.params.id).flatMap((a) => a.chapters.flatMap((c) => c.scenes));
+    // wie im Editor: mit dem Kodex-Stand der Szene (z. B. Aliase, die erst durch eine Kodex-Änderung dazukommen)
+    const matchers = matchStateByScene(entries, loadCodexTimeline(db, req.params.id), scenes.map((s) => s.id), (es) => new CodexMatcher(es), redirect);
     const out: Record<string, string[]> = {};
-    for (const act of loadActs(db, req.params.id))
-      for (const ch of act.chapters) for (const s of ch.scenes) out[s.id] = [...matcher.mentionedIds(s.text)];
+    for (const s of scenes) out[s.id] = [...matchers.get(s.id)!.mentionedIds(s.text)];
     return out;
   });
 

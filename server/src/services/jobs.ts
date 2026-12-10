@@ -5,6 +5,7 @@ import { createCodex, updateCodex } from '../repo/codex';
 import { findModel, getProvider } from '../repo/llm';
 import { getNovel, getOutline, updateChapter, updateNovel, updateScene } from '../repo/novels';
 import { findPromptByKey, getPrompt } from '../repo/prompts';
+import { INCOMPLETE } from '../llm/client';
 import { buildParams, runGeneration } from './generate';
 import { inputNumber, prepareRender } from './promptdata';
 
@@ -211,7 +212,9 @@ export class JobManager {
         });
         job.cost += res.cost ?? 0;
         if (res.status === 'aborted') break;
-        if (res.status === 'error' || !res.text.trim()) {
+        // unvollständige Antwort: lieber keine Zusammenfassung als eine halbe
+        if (res.status === 'ok' && res.finish === INCOMPLETE) res.error = t('The response ended unexpectedly — the text may be incomplete.');
+        if (res.status === 'error' || !res.text.trim() || res.finish === INCOMPLETE) {
           consecutiveErrors++;
           job.log.push(`✗ ${task.label}: ${res.error ?? t('empty response')}`);
           if (consecutiveErrors >= 3) throw new Error(t('Stopped after 3 errors in a row: {error}', { error: res.error ?? t('empty responses') }));

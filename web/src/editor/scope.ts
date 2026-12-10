@@ -2,10 +2,11 @@ import { createContext, useContext } from 'react';
 import { create } from 'zustand';
 import type { Editor } from '@tiptap/core';
 import { beatTexts, CODEX_CHANGE_NODE, docToPlainText, extractCodexChanges, frameNode, textToNodes, inlineMarkdown, type CodexChangeBlock, type PMDoc, type PMNode } from '@novelmaker/shared';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { keys, pendingSaves, queryClient, type Manuscript } from '../lib/queries';
 import type { Outline, SceneMeta } from '@novelmaker/shared';
-import { t } from '../lib/i18n';
+import { t, tn } from '../lib/i18n';
+import { toast } from '../lib/store';
 
 export interface SceneScope {
   novelId: string;
@@ -80,29 +81,71 @@ export function getLiveEditor(sceneId: string): Editor | null {
   return ed && !ed.isDestroyed ? ed : null;
 }
 
-/** Geöffnete Editoren – damit Export und Kopieren den neuesten Stand bekommen */
+/**
+ * Speicherer geöffneter Editoren – und geschlossener, deren Änderungen noch nicht gespeichert werden konnten –,
+ * damit Export, Kopieren, Sicherung und Beenden den neuesten Stand bekommen.
+ */
 const liveSavers = new Set<SceneSaver>();
 
 export function registerSaver(saver: SceneSaver) {
+  saver.mounted = true;
   liveSavers.add(saver);
-  return () => void liveSavers.delete(saver);
+  listenForUnload();
+  return () => saver.close();
 }
 
-/** Alle offenen Änderungen sofort speichern und abwarten. */
-export async function flushAllSaves() {
-  await Promise.all([...liveSavers].map((s) => s.flush()));
-  await Promise.all([...pendingSaves.values()].map((p) => p.catch(() => undefined)));
+/** Nicht alle Änderungen ließen sich speichern (Export, Kopieren, Teilen brechen dann ab). */
+export class UnsavedChangesError extends Error {}
+
+/** Alle offenen Änderungen sofort speichern und abwarten. Ergebnis: Zahl der Szenen, die nicht gespeichert werden konnten. */
+export async function flushAllSaves(): Promise<number> {
+  const results = await Promise.all([...liveSavers].map((s) => s.flush()));
+  return results.filter((ok) => !ok).length;
+}
+
+/** Wie flushAllSaves, wirft aber, wenn etwas nicht gespeichert werden konnte – damit z. B. ein Export keinen alten Stand enthält. */
+export async function saveAllOrThrow(): Promise<void> {
+  const failed = await flushAllSaves();
+  if (failed)
+    throw new UnsavedChangesError(
+      tn(failed, 'The latest changes in {n} scene couldn’t be saved — please try again in a moment.', 'The latest changes in {n} scenes couldn’t be saved — please try again in a moment.'),
+    );
+}
+
+/** Seite wird geschlossen: offene Änderungen per keepalive-Fetch senden; nachfragen, wenn Speichern zuletzt fehlschlug. */
+let unloadListening = false;
+function listenForUnload() {
+  if (unloadListening) return;
+  unloadListening = true;
+  window.addEventListener('beforeunload', (e) => {
+    let failed = false;
+    for (const s of liveSavers) if (s.flushOnUnload()) failed = true;
+    if (failed) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 }
 
 /** Speichern 0,8 s nach der letzten Eingabe – beim Durchschreiben aber spätestens alle 3 s. */
 const SAVE_DELAY_MS = 800;
 const SAVE_MAX_WAIT_MS = 3000;
+/** Nach einem Fehler erneut versuchen, mit wachsendem Abstand */
+const RETRY_MS = [2000, 5000, 10_000, 30_000];
 
 export class SceneSaver {
+  /** Editor ist eingeblendet (sonst bleibt der Speicherer nur, bis seine Änderungen gespeichert sind) */
+  mounted = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retries = 0;
   private editor: Editor | null = null;
+  /** Inhalt beim Schließen – der Editor wird danach zerstört, gespeichert werden muss trotzdem */
+  private detached: PMDoc | null = null;
   private lastSaved = '';
   private dirtySince = 0;
+  /** laufender Speichervorgang: immer nur einer je Szene, sonst könnte ein älterer Stand einen neueren überholen */
+  private inFlight: Promise<boolean> | null = null;
 
   constructor(
     private sceneId: string,
@@ -114,6 +157,7 @@ export class SceneSaver {
 
   schedule(editor: Editor) {
     this.editor = editor;
+    this.detached = null;
     useSaveState.getState().setStatus(this.sceneId, 'dirty');
     if (!this.dirtySince) this.dirtySince = Date.now();
     if (this.timer) clearTimeout(this.timer);
@@ -121,17 +165,26 @@ export class SceneSaver {
     this.timer = setTimeout(() => void this.flush(), wait);
   }
 
-  async flush(): Promise<void> {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    this.dirtySince = 0;
+  private content(): PMDoc | null {
     const ed = this.editor;
-    if (!ed || ed.isDestroyed) return;
-    const content = ed.getJSON() as PMDoc;
-    const json = JSON.stringify(content);
-    if (json === this.lastSaved) {
-      useSaveState.getState().setStatus(this.sceneId, 'saved');
-      return;
+    if (ed && !ed.isDestroyed) return ed.getJSON() as PMDoc;
+    return this.detached;
+  }
+
+  /** Speichert den aktuellen Stand; true = gespeichert (oder nichts zu tun), false = fehlgeschlagen (wird wiederholt). */
+  async flush(): Promise<boolean> {
+    if (this.timer) clearTimeout(this.timer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.timer = this.retryTimer = null;
+    this.dirtySince = 0;
+    while (this.inFlight) await this.inFlight;
+    // ab hier ohne Unterbrechung bis zum Senden: niemand sonst kann dazwischen speichern
+    const content = this.content();
+    const json = content ? JSON.stringify(content) : this.lastSaved;
+    if (!content || json === this.lastSaved) {
+      if (content) useSaveState.getState().setStatus(this.sceneId, 'saved');
+      this.release();
+      return true;
     }
     // Kodex-Änderungen im Text: nach dem Speichern den Verlauf neu laden
     const marker = `"${CODEX_CHANGE_NODE}"`;
@@ -139,33 +192,74 @@ export class SceneSaver {
     this.lastSaved = json;
     patchManuscriptContent(this.novelId, this.sceneId, content);
     useSaveState.getState().setStatus(this.sceneId, 'saving');
-    const p = api
-      .patch<SceneMeta>(`/api/scenes/${this.sceneId}`, { content })
-      .then((meta) => {
+    const p = api.patch<SceneMeta>(`/api/scenes/${this.sceneId}`, { content }).then(
+      (meta) => {
         if (changesTouched) void queryClient.invalidateQueries({ queryKey: keys.codexTimeline(this.novelId) });
         patchCaches(this.novelId, meta, content);
         useSaveState.getState().setStatus(this.sceneId, 'saved');
-      })
-      .catch((e) => {
+        this.retries = 0;
+        return true;
+      },
+      (e) => {
+        if (e instanceof ApiError && e.status === 404) {
+          // Szene gibt es nicht mehr (gelöscht): nichts mehr zu speichern, nicht wiederholen
+          useSaveState.getState().setStatus(this.sceneId, 'saved');
+          return true;
+        }
         this.lastSaved = '';
         useSaveState.getState().setStatus(this.sceneId, 'error');
         console.error(e);
-      });
+        this.retryLater(e);
+        return false;
+      },
+    );
+    this.inFlight = p;
     pendingSaves.set(this.sceneId, p);
-    await p;
+    const ok = await p;
+    if (this.inFlight === p) this.inFlight = null;
     if (pendingSaves.get(this.sceneId) === p) pendingSaves.delete(this.sceneId);
+    if (ok) this.release();
+    return ok;
   }
 
-  /** Beim Schließen der Seite: synchron per keepalive-Fetch. */
-  flushOnUnload() {
+  private retryLater(e: unknown) {
+    if (this.retryTimer) return;
+    if (this.retries === 0)
+      toast.error(t('Couldn’t save the scene ({error}). Retrying automatically — please keep this page open until it says “Saved”.', { error: e instanceof Error ? e.message : String(e) }));
+    const delay = RETRY_MS[Math.min(this.retries, RETRY_MS.length - 1)];
+    this.retries++;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.flush();
+    }, delay);
+  }
+
+  /** Geschlossener Editor ohne offene Änderungen: nicht länger mitführen. */
+  private release() {
+    if (!this.mounted && !this.timer && !this.retryTimer && !this.inFlight) liveSavers.delete(this);
+  }
+
+  /** Editor wird geschlossen: Inhalt sofort festhalten (der Editor wird gleich zerstört) und speichern. */
+  close() {
+    this.mounted = false;
     const ed = this.editor;
-    if (!ed || ed.isDestroyed) return;
-    const content = ed.getJSON();
+    if (ed && !ed.isDestroyed) this.detached = ed.getJSON() as PMDoc;
+    this.editor = null;
+    void this.flush();
+  }
+
+  /** Beim Schließen der Seite: synchron per keepalive-Fetch. true = zuletzt fehlgeschlagen (nachfragen). */
+  flushOnUnload(): boolean {
+    const failed = useSaveState.getState().status[this.sceneId] === 'error';
+    const content = this.content();
+    if (!content) return failed;
     const json = JSON.stringify(content);
-    if (json === this.lastSaved) return;
+    // läuft gerade ein Speichervorgang, bricht der Browser ihn beim Schließen womöglich ab – dann lieber doppelt senden
+    if (json === this.lastSaved && !this.inFlight) return failed;
     this.lastSaved = json;
-    patchManuscriptContent(this.novelId, this.sceneId, content as PMDoc);
+    patchManuscriptContent(this.novelId, this.sceneId, content);
     void fetch(`/api/scenes/${this.sceneId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }), keepalive: true });
+    return failed;
   }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, History, RotateCcw, ScanEye, Sparkles, Square, Trash2, X } from 'lucide-react';
-import { codexChangeOf, CodexMatcher, codexTypeLabel, docToHtml, effectiveCodex, isExcludedFrame, type CodexChangeBlock, type GenerateRequest, type PMNode, type ModelRef, type Outline, type PreviewResult, type SceneMeta, type SceneSnapshot } from '@novelmaker/shared';
+import { codexChangeOf, codexTypeLabel, docToHtml, isExcludedFrame, type CodexChangeBlock, type GenerateRequest, type PMNode, type ModelRef, type Outline, type PreviewResult, type SceneMeta, type SceneSnapshot } from '@novelmaker/shared';
 import {
   CodexReasons,
   CostLine,
@@ -21,6 +21,7 @@ import { api } from '../lib/api';
 import { invalidateNovel, keys, patchSettings, queryClient, useCodex, useOutline, useSnapshots } from '../lib/queries';
 import { toast, useGen } from '../lib/store';
 import { codexChangesBefore, useActiveEditor, fullText } from '../editor/scope';
+import { useCodexMatcher } from '../editor/SceneEditor';
 import { POV_OPTIONS, PovSelect } from './LibraryPage';
 import { openCodexModal } from '../components/CodexModal';
 import { aiPinnedCodexIds } from '../lib/pins';
@@ -153,7 +154,17 @@ export function SceneCodexStateChip({ novelId, sceneId }: { novelId: string; sce
   const scene = outline?.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes)).find((s) => s.id === sceneId);
   if (!outline || !scene?.codexAsOfSceneId) return null;
   const label = sceneOptions(outline).find((o) => o.id === scene.codexAsOfSceneId)?.label;
-  if (!label) return null;
+  if (!label)
+    // Verweis auf eine Szene, die es nicht mehr gibt (ältere Datenbank): nicht still übergehen
+    return (
+      <span
+        title={t('The scene this flashback takes its codex state from no longer exists. The AI gets the codex as at this point in the story — choose again in the scene panel (Scene → Codex state).')}
+        className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-sans text-[11px] whitespace-nowrap text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+      >
+        <History className="size-3 shrink-0" />
+        <span className="truncate">{t('Flashback: scene for the codex state is missing')}</span>
+      </span>
+    );
   return (
     <span
       title={t('Flashback: the AI gets the codex as it was at the start of {scene} (scene panel → Scene → Codex state)', { scene: label })}
@@ -219,6 +230,9 @@ function SceneInfo({ outline, scene, onOpenScene }: { outline: Outline; scene: S
       <Field label={t('Codex state')} hint={t('For flashbacks: the AI gets the codex as it was at the start of the chosen scene, plus the codex changes in this scene.')}>
         <Select value={scene.codexAsOfSceneId ?? ''} onChange={(e) => patchScene(novelId, scene.id, { codexAsOfSceneId: e.target.value || null })}>
           <option value="">{t('As at this point in the story')}</option>
+          {scene.codexAsOfSceneId && !sceneOptions(outline).some((o) => o.id === scene.codexAsOfSceneId) && (
+            <option value={scene.codexAsOfSceneId}>{t('Deleted scene — please choose again')}</option>
+          )}
           {sceneOptions(outline)
             .filter((o) => o.id !== scene.id)
             .map((o) => (
@@ -333,10 +347,12 @@ function SceneCodex({ novelId, sceneId }: { novelId: string; sceneId: string }) 
       editor.off('update', h);
     };
   }, [editor]);
+  // wie die Hervorhebung im Text: mit dem Kodex-Stand der Szene (z. B. Aliase aus Kodex-Änderungen)
+  const matcher = useCodexMatcher(novelId, sceneId);
   const counts = useMemo(() => {
-    if (!data || !editor) return new Map<string, number>();
-    return new CodexMatcher(effectiveCodex(data.entries).entries).countMentions(fullText(editor));
-  }, [data, editor, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!matcher || !editor) return new Map<string, number>();
+    return matcher.countMentions(fullText(editor));
+  }, [matcher, editor, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const mentioned = (data?.entries ?? []).filter((e) => counts.has(e.id)).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
   const always = (data?.entries ?? []).filter((e) => e.inclusion === 'always');
   // Kodex-Änderungen in dieser Szene (aus dem Editor, auch ungespeichert)

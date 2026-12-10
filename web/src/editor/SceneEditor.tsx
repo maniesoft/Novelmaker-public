@@ -92,13 +92,10 @@ export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, pla
   }, [editor, lang]);
 
   useEffect(() => {
-    const onUnload = () => saver.flushOnUnload();
-    window.addEventListener('beforeunload', onUnload);
+    // speichert beim Schließen der Seite (keepalive) und beim Ausblenden des Editors
     const unregister = registerSaver(saver);
     return () => {
       unregister();
-      window.removeEventListener('beforeunload', onUnload);
-      void saver.flush();
       const st = useActiveEditor.getState();
       if (st.sceneId === sceneId) st.set(null, null, null);
     };

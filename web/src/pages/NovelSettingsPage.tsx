@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom';
 import { Check, Copy, Download, FileDown, ImagePlus, Library, ListPlus, Loader2, Plus, Save, Sparkles, Trash2, Unlink } from 'lucide-react';
 import type { CodexEntry, Novel, NovelListItem, NovelSettings, Series } from '@novelmaker/shared';
-import { api, download } from '../lib/api';
+import { api } from '../lib/api';
 import { keys, patchSettings, queryClient, useCodex, useNovel, useNovels, usePrompts, useSeriesList, useSettings } from '../lib/queries';
-import { copyPart, downloadPart } from '../lib/exporting';
+import { copyPart, downloadJsonExport, downloadPart, jsonExportHint } from '../lib/exporting';
 import { toast } from '../lib/store';
 import { Badge, Button, Checkbox, cn, confirmDialog, Field, Input, Modal, Select, Spinner, Textarea } from '../components/ui';
 import { SummariesDialog } from '../components/SummariesDialog';
@@ -318,8 +318,9 @@ function SettingsForm({ novel }: { novel: Novel }) {
               <Button icon={<Copy className="size-4" />} onClick={() => void copyPart(novel.id, { scope: 'novel' })}>
                 {t('Copy whole novel')}
               </Button>
-              <Button icon={<Download className="size-4" />} onClick={() => download('/api/backup/export.json')}>
-                {t('Full backup (JSON)')}
+              {/* keine Sicherung zum Wiederherstellen (das sind die Datenbank-Sicherungen), daher nicht „Gesamtsicherung“ */}
+              <Button icon={<Download className="size-4" />} onClick={() => void downloadJsonExport()} title={jsonExportHint()}>
+                {t('JSON export (everything)')}
               </Button>
             </div>
             <div className="mt-3">
@@ -334,6 +335,9 @@ function SettingsForm({ novel }: { novel: Novel }) {
               {t(
                 'You can copy or export individual acts, chapters, and scenes via their menu (…) in the outline. Beats, hidden notes, and hidden frames aren’t part of the manuscript and are neither exported nor copied.',
               )}
+            </p>
+            <p className="mt-1 text-xs text-stone-500">
+              {t('JSON export:')} {jsonExportHint()}
             </p>
           </Section>
 

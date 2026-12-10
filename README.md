@@ -329,7 +329,7 @@ Properties can be chained, e.g. `{scene.previous.summary}` or `{pov.character.na
 - **Database:** by default `data/novelmaker.db`, one file with everything (including API keys in plain text).
 - **Storage location** (Data → Storage location & backups): for example a Dropbox or OneDrive folder, to work on several computers. Novelmaker moves the file there, or uses a database that already exists there (e.g. on your second computer). No restart is needed. The choice is stored per computer in `data/config.json`.
 - **Several computers:** work on only one at a time, and quit Novelmaker before switching. A lock file (`novelmaker.db.lock`) next to the database triggers a warning if it is still open elsewhere, and Dropbox/OneDrive conflict copies are reported too. The database runs without a WAL file, so after every save the complete state is in that one file.
-- **Backups** (folder selectable, default `data/backups/`, the last N are kept): at start if the file has changed since the last backup, on quit, before deleting a novel or series, and on demand (Data → Back up now). Novel settings also offer a full JSON export.
+- **Backups** (folder selectable, default `data/backups/`, the last N are kept): at start if the file has changed since the last backup, on quit, before deleting a novel or series, and on demand (Data → Back up now). Settings and novel settings also offer a JSON export of all data, for archiving or other programs. It leaves out API keys and cannot be imported back: to restore, use a database backup (those keep the API keys).
 - **Autosave:** text is saved 0.8 s after you stop typing, and at least every 3 s while you keep typing.
 - **Restoring:** quit Novelmaker, copy a backup into the database folder and rename it to `novelmaker.db`.
 

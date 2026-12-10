@@ -336,3 +336,99 @@ describe('Verdichten und Einfügen', () => {
     }
   });
 });
+
+describe('Bezugsszenen beim Löschen und Teilen; Aliase aus Kodex-Änderungen', () => {
+  let nid = '';
+  let beat: Prompt;
+  let ida: any;
+  /** Kapitel 1: a, b · Kapitel 2: c · Kapitel 3: d, e */
+  let s: Record<'a' | 'b' | 'c' | 'd' | 'e', string>;
+  let chapters: string[] = [];
+
+  const meta = async (id: string) =>
+    (await api<Outline>('GET', `/api/novels/${nid}/outline`)).acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes)).find((x) => x.id === id)!;
+  const previewText = async (sceneId: string) =>
+    (await api('POST', '/api/preview', { kind: 'beat', promptId: beat.id, novelId: nid, sceneId, message: 'Ida erzählt.', textBefore: '' })).messages
+      .map((m: any) => m.content)
+      .join('\n');
+
+  it('Grundgerüst', async () => {
+    beat = (await api<Prompt[]>('GET', '/api/prompts')).find((p) => p.builtinKey === 'beat')!;
+    nid = (await api('POST', '/api/novels', { title: 'Bezugsszenen' })).id;
+    ida = await api('POST', `/api/novels/${nid}/codex`, { name: 'Ida', description: 'Eine Wanderin.' });
+    let o = await api<Outline>('GET', `/api/novels/${nid}/outline`);
+    await api('POST', '/api/chapters', { actId: o.acts[0].id });
+    await api('POST', '/api/chapters', { actId: o.acts[0].id });
+    o = await api<Outline>('GET', `/api/novels/${nid}/outline`);
+    chapters = o.acts[0].chapters.map((c) => c.id);
+    await api('POST', '/api/scenes', { chapterId: chapters[0] });
+    await api('POST', '/api/scenes', { chapterId: chapters[2] });
+    o = await api<Outline>('GET', `/api/novels/${nid}/outline`);
+    const [a, b, c, d, e] = o.acts[0].chapters.flatMap((ch) => ch.scenes.map((x) => x.id));
+    s = { a, b, c, d, e };
+    for (const id of Object.values(s)) await api('PATCH', `/api/scenes/${id}`, { content: doc(para('Ida wandert.')) });
+    // in c erfährt man, wer Ida wirklich ist – eine Rückblende auf die Zeit davor darf das nicht wissen
+    await api('PATCH', `/api/scenes/${s.c}`, {
+      content: doc(para('Ida legt den Mantel ab.'), change('wahr', 'Ida ist in Wahrheit die Königin.', [{ entryId: ida.id, target: 'description', mode: 'add' }])),
+    });
+  });
+
+  it('gelöschte Bezugsszene: Rückblende auf die nächste Szene (gleicher Stand), Chat auf die vorige', async () => {
+    await api('PATCH', `/api/scenes/${s.e}`, { codexAsOfSceneId: s.b });
+    expect(await previewText(s.e)).not.toContain('Königin');
+    const thread = await api('POST', `/api/novels/${nid}/chats`, { title: 'Nach b' });
+    await api('PATCH', `/api/chats/${thread.id}`, { codexAsOfSceneId: s.b });
+
+    await api('DELETE', `/api/scenes/${s.b}`);
+    expect((await meta(s.e)).codexAsOfSceneId).toBe(s.c);
+    // vorher fiel die Rückblende still auf ihre eigene Stelle zurück und kannte damit die Zukunft
+    expect(await previewText(s.e)).not.toContain('Königin');
+    expect((await api('GET', `/api/chats/${thread.id}`)).thread.codexAsOfSceneId).toBe(s.a);
+  });
+
+  it('gelöschtes Kapitel: Verweise auf seine Szenen wandern weiter; zeigt einer auf sich selbst, gilt die eigene Stelle', async () => {
+    await api('PATCH', `/api/scenes/${s.d}`, { codexAsOfSceneId: s.c });
+    expect((await meta(s.e)).codexAsOfSceneId).toBe(s.c);
+    await api('DELETE', `/api/chapters/${chapters[1]}`);
+    expect((await meta(s.e)).codexAsOfSceneId).toBe(s.d);
+    expect((await meta(s.d)).codexAsOfSceneId).toBeNull();
+  });
+
+  it('Teilen: die zweite Hälfte übernimmt POV, Labels, KI-Sichtbarkeit und Rückblende; Chats „nach der Szene“ wandern mit', async () => {
+    await api('PATCH', `/api/scenes/${s.e}`, { povType: 'first', povCharacterId: ida.id, labels: ['Rückblende'], hideFromAI: true, codexAsOfSceneId: s.a, summary: 'Alles' });
+    const thread = await api('POST', `/api/novels/${nid}/chats`, { title: 'Nach e' });
+    await api('PATCH', `/api/chats/${thread.id}`, { codexAsOfSceneId: s.e });
+    const halves = { before: doc(para('Erste Hälfte.')), after: doc(para('Zweite Hälfte.')) };
+
+    for (const mode of ['scene', 'chapter'] as const) {
+      const source = mode === 'scene' ? s.e : (await api('GET', `/api/chats/${thread.id}`)).thread.codexAsOfSceneId;
+      const r = await api('POST', `/api/scenes/${source}/split`, { ...halves, mode });
+      const second = await meta(r.sceneId);
+      expect(second).toMatchObject({ povType: 'first', povCharacterId: ida.id, labels: ['Rückblende'], hideFromAI: true, codexAsOfSceneId: s.a, summary: '' });
+      // Ende der bisherigen Szene ist jetzt das Ende der zweiten Hälfte
+      expect((await api('GET', `/api/chats/${thread.id}`)).thread.codexAsOfSceneId).toBe(r.sceneId);
+      expect((await api('GET', `/api/scenes/${r.sceneId}`)).text).toBe('Zweite Hälfte.');
+    }
+  });
+
+  it('Erwähnungen: Aliase aus Kodex-Änderungen gelten ab ihrer Szene (Plan, Nebenhandlungen, Eintrag)', async () => {
+    const n = await api('POST', '/api/novels', { title: 'Aliase' });
+    const orlok = await api('POST', `/api/novels/${n.id}/codex`, { name: 'Orlok', type: 'subplot' });
+    let o = await api<Outline>('GET', `/api/novels/${n.id}/outline`);
+    const ch = o.acts[0].chapters[0].id;
+    await api('POST', '/api/scenes', { chapterId: ch });
+    await api('POST', '/api/scenes', { chapterId: ch });
+    o = await api<Outline>('GET', `/api/novels/${n.id}/outline`);
+    const [s1, s2, s3] = o.acts[0].chapters[0].scenes.map((x) => x.id);
+    await api('PATCH', `/api/scenes/${s1}`, { content: doc(para('Der Fremde kam ins Dorf.')) });
+    await api('PATCH', `/api/scenes/${s2}`, { content: doc(para('Der Fremde lachte.'), change('al', 'der Fremde', [{ entryId: orlok.id, target: 'aliases', mode: 'add' }])) });
+    await api('PATCH', `/api/scenes/${s3}`, { content: doc(para('Der Fremde ging.')) });
+
+    const m = await api<Record<string, string[]>>('GET', `/api/novels/${n.id}/mentions`);
+    expect(m[s1]).toEqual([]);
+    expect(m[s2]).toEqual([orlok.id]);
+    expect(m[s3]).toEqual([orlok.id]);
+    const em = await api<{ sceneId: string }[]>('GET', `/api/codex/${orlok.id}/mentions?novelId=${n.id}`);
+    expect(em.map((x) => x.sceneId)).toEqual([s2, s3]);
+  });
+});

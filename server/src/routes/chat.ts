@@ -3,6 +3,7 @@ import { t, type ChatThread, type InputValues, type ModelRef, type RefValue } fr
 import type { AppContext } from '../app';
 import { HttpError } from '../db';
 import * as Ch from '../repo/chat';
+import { INCOMPLETE } from '../llm/client';
 import { getProvider } from '../repo/llm';
 import { findPromptByKey } from '../repo/prompts';
 import { buildParams, runGeneration, SseWriter } from '../services/generate';
@@ -111,7 +112,8 @@ export function registerChatRoutes(app: FastifyInstance, { db }: AppContext) {
     if (result.text.trim()) {
       assistant = Ch.addMessage(db, thread.id, {
         role: 'assistant',
-        content: result.text + (result.status === 'aborted' ? ' …' : ''),
+        // abgebrochen oder unvollständig angekommen: am Ende sichtbar machen
+        content: result.text + (result.status === 'aborted' || result.finish === INCOMPLETE ? ' …' : ''),
         model: model.modelId,
         logId: result.logId,
         reasoning: result.reasoning,

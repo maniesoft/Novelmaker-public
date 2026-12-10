@@ -173,6 +173,44 @@ export function resolveCodexAt(entries: CodexEntry[], timeline: CodexTimeline | 
   return applyCodexChanges(entries, timeline ? changesAt(timeline, pos) : (pos.blocks ?? []).map((block) => ({ block })), redirect);
 }
 
+/** Ziele, die ändern, woran ein Eintrag im Text erkannt wird (Aliase; Einbindung „nie“ wird nicht erkannt). */
+const MATCH_TARGETS = new Set(['aliases', 'inclusion']);
+
+/**
+ * Kodex-Stand je Szene für das Erkennen von Erwähnungen – wie im Editor: Stand am Ende der Szene, also mit Aliasen
+ * aus Kodex-Änderungen bis dahin. `build` (z. B. ein CodexMatcher) läuft nur einmal je unterschiedlichem Stand.
+ */
+export function matchStateByScene<T>(
+  entries: CodexEntry[],
+  timeline: CodexTimeline | null | undefined,
+  sceneIds: string[],
+  build: (entries: CodexEntry[]) => T,
+  redirect?: Map<string, string>,
+): Map<string, T> {
+  const out = new Map<string, T>();
+  const changes = (timeline?.changes ?? [])
+    .map((c) => ({ ...c, targets: c.targets.filter((t) => MATCH_TARGETS.has(t.target)) }))
+    .filter((c) => c.targets.length);
+  if (!timeline || !changes.length) {
+    const same = build(entries);
+    for (const id of sceneIds) out.set(id, same);
+    return out;
+  }
+  const reduced: CodexTimeline = { ...timeline, changes };
+  const cache = new Map<string, T>();
+  for (const id of sceneIds) {
+    const applied = changesAt(reduced, { sceneId: id });
+    const key = applied.map((a) => `${(a.block as Partial<CodexChangeRef>).sceneId ?? ''}:${a.block.id}`).join('|');
+    let state = cache.get(key);
+    if (state === undefined) {
+      state = build(applyCodexChanges(entries, applied, redirect).entries);
+      cache.set(key, state);
+    }
+    out.set(id, state);
+  }
+  return out;
+}
+
 /** Änderungen, die einen Eintrag betreffen (für den Verlauf), mit Umleitung auf Band-Fassungen wie beim Auflösen. */
 export function changesForEntry(timeline: CodexTimeline, entryId: string, redirect?: Map<string, string>): CodexChangeRef[] {
   return timeline.changes.filter((c) =>

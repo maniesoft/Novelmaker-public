@@ -547,6 +547,8 @@ function CodexStateSelect({ outline, context, value, onChange }: { outline: Outl
       <Select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} className="h-7 w-auto max-w-64 text-xs" title={hint}>
         <option value="">{autoLabel ? t('Codex: automatic (after {scene})', { scene: autoLabel }) : t('Codex: automatic (end of the novel)')}</option>
         <option value={CODEX_AS_OF_END}>{t('Codex: end of the novel')}</option>
+        {/* gewählte Szene gibt es nicht mehr: Server nimmt dann den automatischen Stand */}
+        {value && value !== CODEX_AS_OF_END && !options.some((o) => o.id === value) && <option value={value}>{t('Codex: deleted scene (automatic) — please choose again')}</option>}
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {t('Codex: after {scene}', { scene: o.label })}

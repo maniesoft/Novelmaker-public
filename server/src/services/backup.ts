@@ -1,10 +1,14 @@
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { t } from '@novelmaker/shared';
 import { backupDir } from '../config';
 import type { DB } from '../db';
 
-/** Nur eigene Sicherungen anfassen – der Ordner ist frei wählbar und kann andere Dateien enthalten. */
-const BACKUP_FILE = /^novelmaker-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-([\w-]+))?\.db$/;
+/**
+ * Nur eigene Sicherungen anfassen – der Ordner ist frei wählbar und kann andere Dateien enthalten.
+ * Mit Millisekunden, damit zwei Sicherungen in derselben Sekunde nicht denselben Namen bekommen (ältere Namen ohne).
+ */
+const BACKUP_FILE = /^novelmaker-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{3})?(?:-([\w-]+))?\.db$/;
 
 /** Sprachneutrale Kennungen für den Sicherungsgrund; sie landen unverändert im Dateinamen. */
 export type BackupReason = 'manual' | 'quit' | 'startup' | 'pre-delete' | 'pre-codex-merge' | 'pre-relocate' | 'pre-overwrite';
@@ -29,10 +33,10 @@ export function backupReason(file: string): BackupReason | null {
   return LEGACY_REASONS[raw] ?? (REASONS.has(raw) ? (raw as BackupReason) : null);
 }
 
-function stamp(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+function stamp(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number, len = 2) => String(n).padStart(len, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}-${p(d.getMilliseconds(), 3)}`;
 }
 
 export interface BackupInfo {
@@ -53,11 +57,14 @@ export function listBackups(dir = backupDir()): BackupInfo[] {
     .sort((a, b) => b.file.localeCompare(a.file));
 }
 
-/** Pfad für eine neue Sicherung (legt den Ordner an). */
+/** Pfad für eine neue Sicherung (legt den Ordner an); nie der einer vorhandenen Datei. */
 export function newBackupPath(reason?: BackupReason): string {
   const dir = backupDir();
   mkdirSync(dir, { recursive: true });
-  return join(dir, `novelmaker-${stamp()}${reason ? '-' + reason : ''}.db`);
+  const path = (ms: number) => join(dir, `novelmaker-${stamp(ms)}${reason ? '-' + reason : ''}.db`);
+  let ms = Date.now();
+  while (existsSync(path(ms))) ms++;
+  return path(ms);
 }
 
 /** Vollständige Kopie einer Datenbank (auch während sie offen ist). */
@@ -70,7 +77,6 @@ export function createBackup(db: DB, keep: number, reason?: BackupReason): strin
   const hasData = (db.prepare('SELECT COUNT(*) AS n FROM novels').get() as { n: number }).n > 0;
   if (!hasData) return null;
   const file = newBackupPath(reason);
-  if (existsSync(file)) return file;
   vacuumInto(db, file);
   prune(keep);
   return file;
@@ -99,6 +105,7 @@ const TABLES = [
   'codex_relations',
   'snippets',
   'prompts',
+  'prompt_texts',
   'providers',
   'model_collections',
   'chat_threads',
@@ -106,12 +113,32 @@ const TABLES = [
   'settings',
 ];
 
+/** Platzhalter für einen API-Schlüssel im JSON-Export */
+export const MASKED_API_KEY = '(removed)';
+
+/**
+ * Alle Daten als lesbares JSON – zum Archivieren oder für andere Programme. Novelmaker kann es nicht wieder einlesen;
+ * wiederhergestellt wird aus den Datenbank-Sicherungen. API-Schlüssel fehlen, weil die Datei eher weitergegeben wird.
+ */
 export function exportJson(db: DB): Record<string, unknown> {
   const tables: Record<string, unknown[]> = {};
-  for (const t of TABLES) {
-    const rows = db.prepare(`SELECT * FROM ${t}`).all() as Record<string, unknown>[];
-    // Binärdaten (Cover) als Base64
-    tables[t] = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Buffer.isBuffer(v) ? v.toString('base64') : v])));
+  for (const name of TABLES) {
+    const rows = db.prepare(`SELECT * FROM ${name}`).all() as Record<string, unknown>[];
+    tables[name] = rows.map((r) =>
+      Object.fromEntries(
+        Object.entries(r).map(([k, v]) => {
+          if (name === 'providers' && k === 'api_key') return [k, v ? MASKED_API_KEY : ''];
+          // Binärdaten (Cover) als Base64
+          return [k, Buffer.isBuffer(v) ? v.toString('base64') : v];
+        }),
+      ),
+    );
   }
-  return { app: 'novelmaker', version: 1, exportedAt: new Date().toISOString(), tables };
+  return {
+    app: 'novelmaker',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    note: t('API keys are not included. This file can’t be imported back into Novelmaker — to restore, use a database backup (novelmaker-….db).'),
+    tables,
+  };
 }

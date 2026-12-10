@@ -18,7 +18,8 @@ import {
   type ParamError,
   type ProviderKind,
 } from '@novelmaker/shared';
-import { api, copyText, download } from '../lib/api';
+import { api, copyText } from '../lib/api';
+import { downloadJsonExport, jsonExportHint } from '../lib/exporting';
 import { keys, patchSettings, queryClient, useCollections, useLogs, useProviders, useSettings, useSystem, type ProviderInfo, type SystemInfo } from '../lib/queries';
 import { toast, useUi } from '../lib/store';
 import { Badge, Button, Checkbox, cn, confirmDialog, Empty, Field, formatDate, Input, Modal, Select, Spinner, Tabs, Textarea } from '../components/ui';
@@ -851,7 +852,7 @@ function DataSettings() {
             <Button icon={<Save className="size-4" />} onClick={() => backupNow().then(() => refetch())}>
               {t('Back up now')}
             </Button>
-            <Button icon={<Download className="size-4" />} onClick={() => download('/api/backup/export.json')}>
+            <Button icon={<Download className="size-4" />} onClick={() => void downloadJsonExport()} title={jsonExportHint()}>
               {t('JSON export (everything)')}
             </Button>
           </div>
@@ -879,6 +880,9 @@ function DataSettings() {
         </div>
         <p className="mt-2 text-xs text-stone-500">
           {t('To restore: quit Novelmaker, copy the backup you want into the database folder, and rename it to “novelmaker.db”.')}
+        </p>
+        <p className="mt-1 text-xs text-stone-500">
+          {t('JSON export:')} {jsonExportHint()}
         </p>
       </section>
       {moving && <MoveDbDialog info={info} onClose={() => setMoving(false)} />}

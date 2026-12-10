@@ -116,7 +116,9 @@ function codexPosition(inp: BuildDataInput, acts: PromptActData[]): CodexPositio
     if (last) return { sceneId: last.id };
   }
   if (inp.codexAsOfSceneId === CODEX_AS_OF_END) return {};
-  const sceneId = inp.codexAsOfSceneId || codexSceneFromContext(acts, inp.context);
+  // gewählte Szene gibt es nicht mehr (z. B. in einer alten Datenbank gelöscht): automatisch statt still „Ende des Romans“
+  const chosen = inp.codexAsOfSceneId && acts.some((a) => a.chapters.some((c) => c.scenes.some((s) => s.id === inp.codexAsOfSceneId))) ? inp.codexAsOfSceneId : null;
+  const sceneId = chosen || codexSceneFromContext(acts, inp.context);
   return sceneId ? { sceneId, narrative: true } : {};
 }
 

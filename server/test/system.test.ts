@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import Database from 'better-sqlite3';
 
 const root = mkdtempSync(join(tmpdir(), 'nm-system-'));
 process.env.NOVELMAKER_DATA = join(root, 'data');
@@ -115,6 +116,35 @@ describe('Speicherort und Sicherung', () => {
     for (const [file, reason] of Object.entries(legacy)) {
       expect(info.backups.find((b: any) => b.file === file)?.reason).toBe(reason);
     }
+  });
+
+  it('zwei Sicherungen direkt hintereinander: zwei Dateien, die zweite mit dem neuen Stand', async () => {
+    const dir = join(root, 'schnelle-sicherungen');
+    await api('POST', '/api/system/backup-dir', { folder: dir });
+    await api('PATCH', '/api/settings', { backupsToKeep: 20 });
+    const first = await api<{ file: string }>('POST', '/api/backups');
+    const n = await api('POST', '/api/novels', { title: 'Zwischendurch angelegt' });
+    const second = await api<{ file: string }>('POST', '/api/backups');
+    expect(first.file).toBeTruthy();
+    expect(second.file).not.toBe(first.file);
+    const titles = (file: string) => {
+      const d = new Database(file, { readonly: true });
+      try {
+        return (d.prepare('SELECT title FROM novels').all() as { title: string }[]).map((r) => r.title);
+      } finally {
+        d.close();
+      }
+    };
+    expect(titles(first.file)).not.toContain('Zwischendurch angelegt');
+    expect(titles(second.file)).toContain('Zwischendurch angelegt');
+    // neue Namen mit Millisekunden werden erkannt, samt Grund
+    const info = await api('GET', '/api/system');
+    for (const f of [first.file, second.file]) {
+      const b = info.backups.find((x: any) => f.endsWith(x.file));
+      expect(b?.reason).toBe('manual');
+      expect(b?.file).toMatch(/^novelmaker-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{3}-manual\.db$/);
+    }
+    await api('DELETE', `/api/novels/${n.id}`);
   });
 
   it('verschiebt die Datenbank in einen anderen Ordner und arbeitet dort weiter', async () => {

@@ -94,6 +94,9 @@ function usageCost(j: any): number | null {
   return null;
 }
 
+/** finish-Grund, wenn der Stream ohne Abschluss endete oder kaputte Stücke enthielt (Text womöglich unvollständig) */
+export const INCOMPLETE = 'incomplete';
+
 export type StreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'reasoning'; text: string }
@@ -139,11 +142,16 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
 
   const ctype = res.headers.get('content-type') ?? '';
   if (!ctype.includes('event-stream') && ctype.includes('json')) {
-    // Server ignoriert stream=true
+    // Server ignoriert stream=true: dieselben Angaben wie beim Streamen aus der fertigen Antwort lesen
     const j = (await res.json()) as any;
     if (j.error) throw new LlmError(String(j.error.message ?? j.error));
-    const text = j.choices?.[0]?.message?.content ?? '';
+    const choice = j.choices?.[0];
+    const message = choice?.message ?? {};
+    const reasoning = message.reasoning ?? message.reasoning_content;
+    if (typeof reasoning === 'string' && reasoning) yield { type: 'reasoning', text: reasoning };
+    const text = typeof message.content === 'string' ? message.content : typeof choice?.text === 'string' ? choice.text : '';
     if (text) yield { type: 'delta', text };
+    if (choice?.finish_reason) yield { type: 'finish', reason: choice.finish_reason };
     if (j.usage) yield { type: 'usage', promptTokens: j.usage.prompt_tokens ?? null, completionTokens: j.usage.completion_tokens ?? null, cost: usageCost(j) };
     return;
   }
@@ -156,11 +164,20 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
     });
   const decoder = new TextDecoder();
   let buf = '';
+  // Vollständig ist eine Antwort nur mit Abschluss ([DONE] oder finish_reason) und ohne kaputte Datenzeilen.
+  // Sonst endete die Verbindung zu früh oder es fehlen Stücke – der Text ist dann unvollständig.
+  let completed = false;
+  let malformed = 0;
   try {
-    for (;;) {
+    read: for (let last = false; !last; ) {
       const { value, done } = await read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
+      if (done) {
+        // letzte Zeile ohne abschließenden Zeilenumbruch noch auswerten
+        buf += decoder.decode();
+        if (!buf.trim()) break;
+        buf += '\n';
+        last = true;
+      } else buf += decoder.decode(value, { stream: true });
       let nl: number;
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl).replace(/\r$/, '');
@@ -168,11 +185,15 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
         if (!line.startsWith('data:')) continue;
         const data = line.slice(5).trim();
         if (!data) continue;
-        if (data === '[DONE]') return;
+        if (data === '[DONE]') {
+          completed = true;
+          break read;
+        }
         let j: any;
         try {
           j = JSON.parse(data);
         } catch {
+          malformed++;
           continue;
         }
         if (j.error) throw new LlmError(String(j.error.message ?? JSON.stringify(j.error)));
@@ -182,7 +203,10 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
         const reasoning = delta.reasoning ?? delta.reasoning_content;
         if (typeof reasoning === 'string' && reasoning) yield { type: 'reasoning', text: reasoning };
         if (choice?.text && typeof choice.text === 'string') yield { type: 'delta', text: choice.text };
-        if (choice?.finish_reason) yield { type: 'finish', reason: choice.finish_reason };
+        if (choice?.finish_reason) {
+          completed = true;
+          yield { type: 'finish', reason: choice.finish_reason };
+        }
         if (j.usage)
           yield {
             type: 'usage',
@@ -192,6 +216,7 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<StreamEvent>
           };
       }
     }
+    if (!completed || malformed) yield { type: 'finish', reason: INCOMPLETE };
   } finally {
     // Auch bei vorzeitigem Ende (Wortgrenze erreicht, Fehler) die Verbindung schließen,
     // damit der Anbieter aufhört zu generieren und nicht weiter abrechnet.

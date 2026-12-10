@@ -1,5 +1,5 @@
 // Export und Kopieren: ganzer Roman, Akt, Kapitel oder Szene.
-import { flushAllSaves } from '../editor/scope';
+import { saveAllOrThrow } from '../editor/scope';
 import { api, copyRich, download } from './api';
 import { toast } from './store';
 import { t, tn } from './i18n';
@@ -8,10 +8,12 @@ export type ExportPart = { scope: 'novel' } | { scope: 'act' | 'chapter' | 'scen
 
 const query = (p: ExportPart) => (p.scope === 'novel' ? '' : `?scope=${p.scope}&item=${encodeURIComponent(p.item)}`);
 
+// Vor jedem Export erst alles speichern; schlägt das fehl, lieber abbrechen als still einen alten Stand liefern.
+
 /** Text in die Zwischenablage – formatiert (für Word & Co.) und als Klartext. */
 export async function copyPart(novelId: string, part: ExportPart) {
   try {
-    await flushAllSaves();
+    await saveAllOrThrow();
     const r = await api.get<{ label: string; html: string; text: string; words: number }>(`/api/novels/${novelId}/export/clipboard${query(part)}`);
     if (!r.text.trim()) return toast.info(t('“{label}” doesn’t contain any text yet.', { label: r.label }));
     await copyRich(r.html, r.text);
@@ -22,6 +24,23 @@ export async function copyPart(novelId: string, part: ExportPart) {
 }
 
 export async function downloadPart(novelId: string, part: ExportPart, format: 'docx' | 'markdown' = 'docx') {
-  await flushAllSaves().catch(() => undefined);
+  try {
+    await saveAllOrThrow();
+  } catch (e) {
+    return toast.error(e);
+  }
   download(`/api/novels/${novelId}/export/${format}${query(part)}`);
 }
+
+/** Alle Daten als JSON (ohne API-Schlüssel, nicht wieder einlesbar – wiederhergestellt wird aus den Datenbank-Sicherungen). */
+export async function downloadJsonExport() {
+  try {
+    await saveAllOrThrow();
+  } catch (e) {
+    return toast.error(e);
+  }
+  download('/api/backup/export.json');
+}
+
+export const jsonExportHint = () =>
+  t('All data as readable JSON, e.g. for archiving or other programs. API keys are not included, and Novelmaker can’t import this file — to restore, use the database backups.');

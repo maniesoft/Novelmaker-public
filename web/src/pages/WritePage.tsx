@@ -22,7 +22,7 @@ import { invalidateNovel, keys, queryClient, useManuscript, useOutline, useScene
 import { toast, useUi } from '../lib/store';
 import { SceneEditor } from '../editor/SceneEditor';
 import { ContinuePanel, RewritePanel, useContinue } from '../editor/RewritePanel';
-import { useActiveEditor, useSaveState } from '../editor/scope';
+import { saveAllOrThrow, useActiveEditor, useSaveState } from '../editor/scope';
 import { OutlineTree, chapterLabel, sceneLabel, visibility } from './OutlineTree';
 import { SceneCodexStateChip, ScenePanel, ScenePovChip } from './ScenePanel';
 import { PinMenu, PinnedPanel, usePinnedItems } from '../components/Pinned';
@@ -265,20 +265,31 @@ function Toolbar({ outline, sceneId, novelWords, sceneWords, manuscript }: { out
 
   const ready = !!editor && !editor.isDestroyed && !!activeScene;
   const split = async (mode: 'scene' | 'chapter') => {
-    if (!editor || !activeScene) return;
-    const pos = editor.state.selection.from;
-    const before = editor.state.doc.cut(0, pos).toJSON() as PMDoc;
-    const after = editor.state.doc.cut(pos).toJSON() as PMDoc;
-    if (!after.content?.length) after.content = [{ type: 'paragraph' }];
+    if (!editor || !activeScene || !editor.isEditable) return;
+    // Erst speichern, dann den Editor sperren: Der Text wird erst gekürzt, wenn der Server die Teilung bestätigt hat –
+    // schlägt sie fehl, bleibt alles, wie es war.
     try {
-      editor.commands.setContent(before, true);
+      await saveAllOrThrow();
+    } catch (e) {
+      return toast.error(e);
+    }
+    if (editor.isDestroyed) return;
+    editor.setEditable(false, false);
+    try {
+      const pos = editor.state.selection.from;
+      const before = editor.state.doc.cut(0, pos).toJSON() as PMDoc;
+      const after = editor.state.doc.cut(pos).toJSON() as PMDoc;
+      if (!after.content?.length) after.content = [{ type: 'paragraph' }];
       const r = await api.post<{ sceneId: string }>(`/api/scenes/${activeScene}/split`, { before, after, mode });
+      if (!editor.isDestroyed) editor.commands.setContent(before, true);
       invalidateNovel(novelId);
       queryClient.invalidateQueries({ queryKey: keys.scene(activeScene) });
       if (!manuscript) navigate(`/novel/${novelId}/write/${r.sceneId}`);
       toast.success(mode === 'scene' ? t('Scene split.') : t('New chapter created from the cursor.'));
     } catch (e) {
       toast.error(e);
+    } finally {
+      if (!editor.isDestroyed) editor.setEditable(true, false);
     }
   };
 

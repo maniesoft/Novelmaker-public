@@ -19,7 +19,7 @@ import type { DB } from '../db';
 import { collectionParams, createLog, finishLog, getProvider, findModel } from '../repo/llm';
 import { getPrompt } from '../repo/prompts';
 import { getAppSettings } from '../repo/settings';
-import { streamChat, type StreamEvent } from '../llm/client';
+import { INCOMPLETE, streamChat, type StreamEvent } from '../llm/client';
 import { inputNumber, type Prepared } from './promptdata';
 
 export interface GenerationParams {
@@ -56,20 +56,39 @@ export function buildParams(
       const len = inputNumber(prep.prompt, prep.components, prep.inputs, opts.lengthNames);
       if (len && len > 0) outputLimit = Math.round(len * 2 + 300);
     }
-    if (outputLimit != null) params.max_tokens = providerMaxTokens(db, model, prep, outputLimit, settings.reasoningReserve);
+    if (outputLimit != null) {
+      const { maxTokens, capped } = providerMaxTokens(db, model, prep, outputLimit, settings.reasoningReserve);
+      params.max_tokens = maxTokens;
+      // landet in der Vorschau, der Schätzung und beim Generieren in den Hinweisen
+      if (capped)
+        prep.result.warnings.push({
+          level: 'warning',
+          message: t(
+            'The length limit from “Words” ({limit} tokens) is more than this model can answer here ({max} tokens: its maximum response length or the rest of its context window) — the text may end early.',
+            { limit: outputLimit, max: maxTokens },
+          ),
+        });
+    }
   }
   for (const [k, v] of Object.entries(params)) if (v === '' || v === null) delete params[k];
   return { params, outputLimit };
 }
 
-/** Sichtbare Grenze + Reserve fürs Nachdenken, soweit Modell (max. Antwortlänge) und Kontextfenster es zulassen. */
-function providerMaxTokens(db: DB, model: ModelRef, prep: Prepared, outputLimit: number, reserve: number): number {
+/** Kleinste Grenze, die an den Anbieter geht: Die Länge des Prompts ist nur geschätzt – nie eine winzige oder negative Grenze. */
+const MIN_PROVIDER_TOKENS = 256;
+
+/**
+ * Sichtbare Grenze + Reserve fürs Nachdenken, soweit Modell (max. Antwortlänge) und Kontextfenster es zulassen.
+ * Die maximale Antwortlänge gilt immer: Mehr kann das Modell ohnehin nicht liefern, und manche Anbieter lehnen sonst ab.
+ * `capped`: Es bleibt weniger als die sichtbare Grenze.
+ */
+function providerMaxTokens(db: DB, model: ModelRef, prep: Prepared, outputLimit: number, reserve: number): { maxTokens: number; capped: boolean } {
   let max = outputLimit + Math.max(0, Number(reserve) || 0);
   const m = findModel(db, model.providerId, model.modelId);
-  if (m?.maxOutput) max = Math.min(max, m.maxOutput);
   // Manche Anbieter lehnen ab, wenn Prompt + max_tokens nicht ins Kontextfenster passen (Prompt nur geschätzt, daher Abstand)
-  if (m?.contextLength) max = Math.min(max, Math.floor(m.contextLength * 0.95) - estimateMessagesTokens(prep.result.messages));
-  return Math.max(outputLimit, max);
+  if (m?.contextLength) max = Math.min(max, Math.max(MIN_PROVIDER_TOKENS, Math.floor(m.contextLength * 0.95) - estimateMessagesTokens(prep.result.messages)));
+  if (m?.maxOutput) max = Math.min(max, m.maxOutput);
+  return { maxTokens: max, capped: max < outputLimit };
 }
 
 export function estimateCost(db: DB, model: ModelRef, promptTokens: number, completionTokens: number): number | null {
@@ -236,7 +255,18 @@ export async function runGeneration(o: RunOptions): Promise<RunResult> {
   // Selbst abgebrochen: nicht mitten im Satz aufhören, sondern am letzten Satzende
   if (finish === 'length-words') text = trimToLastSentence(text);
   const durationMs = Date.now() - started;
-  finishLog(o.db, logId, { response: text, reasoning, promptTokens: pt, completionTokens: ct, cost, durationMs, status, error });
+  // Antwort ohne Abschluss oder mit kaputten Stücken: Text bleibt (mit Hinweis), im Protokoll aber nicht als Erfolg
+  const incomplete = status === 'ok' && finish === INCOMPLETE;
+  finishLog(o.db, logId, {
+    response: text,
+    reasoning,
+    promptTokens: pt,
+    completionTokens: ct,
+    cost,
+    durationMs,
+    status: incomplete ? 'error' : status,
+    error: incomplete ? t('The response ended unexpectedly — the text may be incomplete.') : error,
+  });
   return { text, reasoning, status, error, logId, promptTokens: pt, completionTokens: ct, cost, finish, durationMs };
 }
 
