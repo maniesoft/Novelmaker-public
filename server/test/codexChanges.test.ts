@@ -1,9 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { CODEX_AS_OF_END, type CodexTimeline, type Outline, type PMDoc, type PMNode, type Prompt } from '@novelmaker/shared';
 import { buildApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
+import { createCodex } from '../src/repo/codex';
+import { createNovel, createScene, getOutline, updateScene } from '../src/repo/novels';
 import { seedBuiltins } from '../src/repo/prompts';
+import { loadCodexTimeline } from '../src/services/codexChanges';
 
 let db: DB;
 let app: FastifyInstance;
@@ -430,5 +436,61 @@ describe('Bezugsszenen beim Löschen und Teilen; Aliase aus Kodex-Änderungen', 
     expect(m[s3]).toEqual([orlok.id]);
     const em = await api<{ sceneId: string }[]>('GET', `/api/codex/${orlok.id}/mentions?novelId=${n.id}`);
     expect(em.map((x) => x.sceneId)).toEqual([s2, s3]);
+  });
+});
+
+describe('Kodex-Verlauf aus scenes.codex_changes (ohne Volltextsuche)', () => {
+  const column = (d: DB, sceneId: string) => (d.prepare('SELECT codex_changes FROM scenes WHERE id = ?').get(sceneId) as { codex_changes: string | null }).codex_changes;
+
+  it('Speichern trägt die Änderungen ein; schreibt eine ältere Programmversion nur den Inhalt, gilt der Inhalt', async () => {
+    const n = await api('POST', '/api/novels', { title: 'Spalte' });
+    const kai = await api('POST', `/api/novels/${n.id}/codex`, { name: 'Kai', description: 'Schmied.' });
+    const sceneId = (await api<Outline>('GET', `/api/novels/${n.id}/outline`)).acts[0].chapters[0].scenes[0].id;
+    const texts = async () => (await api<CodexTimeline>('GET', `/api/novels/${n.id}/codex-changes`)).changes.map((c) => c.text);
+    const targets = [{ entryId: kai.id, target: 'description', mode: 'add' }];
+    expect(column(db, sceneId)).toBe('[]');
+
+    await api('PATCH', `/api/scenes/${sceneId}`, { content: doc(para('Kai schmiedet.'), change('c1', 'Kai kann fliegen.', targets)) });
+    expect(JSON.parse(column(db, sceneId)!)).toEqual([{ id: 'c1', text: 'Kai kann fliegen.', targets, excluded: [] }]);
+    expect(await texts()).toEqual(['Kai kann fliegen.']);
+
+    // ältere Programmversion (kennt die Spalte nicht): der Trigger macht sie ungültig, der Verlauf liest den Inhalt
+    db.prepare('UPDATE scenes SET content = ? WHERE id = ?').run(JSON.stringify(doc(para('Kai schmiedet.'), change('c2', 'Kai kann schwimmen.', targets))), sceneId);
+    expect(column(db, sceneId)).toBeNull();
+    expect(await texts()).toEqual(['Kai kann schwimmen.']);
+
+    // Titel o. Ä. ändern lässt die Spalte in Ruhe; erneutes Speichern trägt sie wieder ein
+    await api('PATCH', `/api/scenes/${sceneId}`, { title: 'Neu' });
+    expect(column(db, sceneId)).toBeNull();
+    await api('PATCH', `/api/scenes/${sceneId}`, { content: doc(para('Kai schmiedet.')) });
+    expect(column(db, sceneId)).toBe('[]');
+    expect(await texts()).toEqual([]);
+  });
+
+  it('ältere Datenbank ohne die Spalte: wird beim Öffnen nachgerüstet und gefüllt', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nm-codex-col-'));
+    const file = join(dir, 'novelmaker.db');
+    try {
+      let d = openDb(file);
+      const novel = createNovel(d, { title: 'Alt' });
+      const kai = createCodex(d, novel.id, { name: 'Kai' });
+      const [plain, withChange] = [getOutline(d, novel.id).acts[0].chapters[0].scenes[0].id, createScene(d, getOutline(d, novel.id).acts[0].chapters[0].id, {}).id];
+      updateScene(d, plain, { content: doc(para('Nur Text, kein Block.')) });
+      updateScene(d, withChange, { content: doc(para('Kai lacht.'), change('c1', 'Kai ist König.', [{ entryId: kai.id, target: 'description', mode: 'replace' }])) });
+      const before = loadCodexTimeline(d, novel.id);
+      // Stand vor der Spalte nachbauen
+      d.exec('DROP TRIGGER scenes_codex_changes_stale');
+      d.exec('ALTER TABLE scenes DROP COLUMN codex_changes');
+      d.close();
+
+      d = openDb(file);
+      expect(column(d, plain)).toBe('[]');
+      expect(JSON.parse(column(d, withChange)!)).toMatchObject([{ id: 'c1', text: 'Kai ist König.' }]);
+      expect(loadCodexTimeline(d, novel.id)).toEqual(before);
+      expect(before.changes.map((c) => c.text)).toEqual(['Kai ist König.']);
+      d.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

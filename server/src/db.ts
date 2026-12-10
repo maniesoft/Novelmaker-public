@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { CODEX_CHANGE_NODE, extractCodexChanges, type PMDoc } from '@novelmaker/shared';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -111,6 +112,8 @@ CREATE TABLE IF NOT EXISTS snippets (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_snippets_novel ON snippets(novel_id);
+CREATE INDEX IF NOT EXISTS idx_snippets_series ON snippets(series_id);
 CREATE TABLE IF NOT EXISTS prompts (
   id TEXT PRIMARY KEY,
   type TEXT NOT NULL,
@@ -272,8 +275,33 @@ function migrate(db: DB) {
   // Kodex-Stand: Rückblenden (Szene) und Chats
   if (!hasColumn('scenes', 'codex_as_of')) db.exec('ALTER TABLE scenes ADD COLUMN codex_as_of TEXT');
   if (!hasColumn('chat_threads', 'codex_as_of')) db.exec('ALTER TABLE chat_threads ADD COLUMN codex_as_of TEXT');
+  // Kodex-Änderungen je Szene, aus dem Inhalt abgeleitet: Der Kodex-Verlauf braucht sie bei jedem Prompt, ohne sie
+  // müsste er jedes Mal die Texte aller Szenen (samt früherer Bände) durchsuchen. NULL = unbekannt, wird aus dem Inhalt
+  // berechnet. Der Trigger setzt sie bei jeder Änderung des Inhalts zurück – auch wenn eine ältere Programmversion
+  // (z. B. auf einem anderen Rechner) den Inhalt schreibt, ohne die Spalte zu kennen. updateScene trägt sie danach neu ein.
+  if (!hasColumn('scenes', 'codex_changes')) db.exec('ALTER TABLE scenes ADD COLUMN codex_changes TEXT');
+  db.exec(`CREATE TRIGGER IF NOT EXISTS scenes_codex_changes_stale AFTER UPDATE OF content ON scenes
+    BEGIN UPDATE scenes SET codex_changes = NULL WHERE id = NEW.id; END`);
+  fillCodexChanges(db);
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version < 2) db.pragma('user_version = 2');
+}
+
+/** Wert für scenes.codex_changes: die Kodex-Änderungen des Inhalts in Dokumentreihenfolge. */
+export function codexChangesColumn(content: PMDoc | null | undefined): string {
+  return JSON.stringify(extractCodexChanges(content?.content));
+}
+
+/** Fehlende scenes.codex_changes nachtragen (neue Spalte, oder Inhalt von einer älteren Programmversion geändert). */
+function fillCodexChanges(db: DB) {
+  if (!db.prepare('SELECT 1 FROM scenes WHERE codex_changes IS NULL LIMIT 1').get()) return;
+  db.transaction(() => {
+    // Szenen ohne Kodex-Änderung erkennt schon die Textsuche – nur die übrigen müssen gelesen werden
+    db.prepare("UPDATE scenes SET codex_changes = '[]' WHERE codex_changes IS NULL AND instr(content, ?) = 0").run(`"${CODEX_CHANGE_NODE}"`);
+    const rows = db.prepare('SELECT id, content FROM scenes WHERE codex_changes IS NULL').all() as { id: string; content: string }[];
+    const set = db.prepare('UPDATE scenes SET codex_changes = ? WHERE id = ?');
+    for (const r of rows) set.run(codexChangesColumn(parseJson<PMDoc | null>(r.content, null)), r.id);
+  })();
 }
 
 export const newId = () => randomUUID();

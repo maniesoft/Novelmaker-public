@@ -16,7 +16,7 @@ import {
   type SceneSnapshot,
   type Series,
   t, getLang, languageInfo } from '@novelmaker/shared';
-import { HttpError, newId, notFound, now, parseJson, updateRow, type DB } from '../db';
+import { codexChangesColumn, HttpError, newId, notFound, now, parseJson, updateRow, type DB } from '../db';
 
 type Row = Record<string, any>;
 
@@ -401,8 +401,19 @@ export function createScene(db: DB, chapterId: string, data: { title?: string; i
   const content = data.content && isDoc(data.content) ? data.content : emptyDoc();
   const text = docToPlainText(content);
   db.prepare(
-    'INSERT INTO scenes (id, chapter_id, sort_order, title, content, text, summary, word_count, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(id, chapterId, nextOrder(db, 'scenes', 'chapter_id', chapterId), data.title ?? '', JSON.stringify(content), text, data.summary ?? '', countWords(text), now());
+    'INSERT INTO scenes (id, chapter_id, sort_order, title, content, text, summary, word_count, codex_changes, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(
+    id,
+    chapterId,
+    nextOrder(db, 'scenes', 'chapter_id', chapterId),
+    data.title ?? '',
+    JSON.stringify(content),
+    text,
+    data.summary ?? '',
+    countWords(text),
+    codexChangesColumn(content),
+    now(),
+  );
   if (data.index != null) reorder(db, 'scenes', 'chapter_id', chapterId, id, data.index);
   return getScene(db, id);
 }
@@ -417,26 +428,31 @@ const SCENE_SPEC = {
   codexAsOfSceneId: { col: 'codex_as_of' },
 };
 
+/** Eine Transaktion: Inhalt und abgeleitete Spalten bleiben zusammen, und es wird nur einmal auf die Platte geschrieben. */
 export function updateScene(db: DB, id: string, patch: Partial<Scene>): SceneMeta {
-  const p: Record<string, unknown> = { ...patch };
-  const sets: Record<string, unknown> = {};
-  if (patch.content && isDoc(patch.content)) {
-    const text = docToPlainText(patch.content);
-    db.prepare('UPDATE scenes SET content = ?, text = ?, word_count = ?, updated_at = ? WHERE id = ?').run(
-      JSON.stringify(patch.content),
-      text,
-      countWords(text),
-      now(),
-      id,
-    );
-  }
-  delete p.content;
-  Object.assign(sets, p);
-  updateRow(db, 'scenes', id, sets, SCENE_SPEC);
-  const r = db.prepare(`SELECT ${SCENE_META_COLS} FROM scenes WHERE id = ?`).get(id);
-  if (!r) notFound(t('Scene not found'));
-  touchNovel(db, novelIdOfScene(db, id));
-  return rowToSceneMeta(r as Row);
+  return db.transaction(() => {
+    const p: Record<string, unknown> = { ...patch };
+    const sets: Record<string, unknown> = {};
+    if (patch.content && isDoc(patch.content)) {
+      const text = docToPlainText(patch.content);
+      db.prepare('UPDATE scenes SET content = ?, text = ?, word_count = ?, updated_at = ? WHERE id = ?').run(
+        JSON.stringify(patch.content),
+        text,
+        countWords(text),
+        now(),
+        id,
+      );
+      // eigene Anweisung: der Trigger setzt codex_changes beim Ändern des Inhalts zurück (siehe db.ts)
+      db.prepare('UPDATE scenes SET codex_changes = ? WHERE id = ?').run(codexChangesColumn(patch.content), id);
+    }
+    delete p.content;
+    Object.assign(sets, p);
+    updateRow(db, 'scenes', id, sets, SCENE_SPEC);
+    const r = db.prepare(`SELECT ${SCENE_META_COLS} FROM scenes WHERE id = ?`).get(id);
+    if (!r) notFound(t('Scene not found'));
+    touchNovel(db, novelIdOfScene(db, id));
+    return rowToSceneMeta(r as Row);
+  })();
 }
 
 export function moveScene(db: DB, id: string, chapterId: string | undefined, index: number) {

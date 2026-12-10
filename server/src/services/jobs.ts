@@ -4,10 +4,10 @@ import { HttpError, newId, now, type DB } from '../db';
 import { createCodex, updateCodex } from '../repo/codex';
 import { findModel, getProvider } from '../repo/llm';
 import { getNovel, getOutline, updateChapter, updateNovel, updateScene } from '../repo/novels';
-import { findPromptByKey, getPrompt } from '../repo/prompts';
+import { findPromptByKey, getPrompt, listComponents } from '../repo/prompts';
 import { INCOMPLETE } from '../llm/client';
 import { buildParams, runGeneration } from './generate';
-import { inputNumber, prepareRender } from './promptdata';
+import { inputNumber, loadNovelPromptBase, prepareRender, resolvePrompt, type NovelPromptBase } from './promptdata';
 
 export interface SummaryJobOptions {
   novelId: string;
@@ -75,18 +75,24 @@ function planTasks(db: DB, o: SummaryJobOptions): Task[] {
   return tasks;
 }
 
-function renderTask(db: DB, o: SummaryJobOptions, task: Task) {
-  const promptId = promptIdFor(db, o.novelId, task.kind);
-  return prepareRender(db, {
-    kind: 'summary',
-    promptId,
-    model: o.model,
-    novelId: o.novelId,
-    sceneId: task.kind === 'scene' ? task.id : null,
-    chapterId: task.kind === 'chapter' ? task.id : null,
-    inputs: {},
-  });
+function renderTask(db: DB, o: SummaryJobOptions, task: Task, promptId = promptIdFor(db, o.novelId, task.kind), base?: NovelPromptBase) {
+  return prepareRender(
+    db,
+    {
+      kind: 'summary',
+      promptId,
+      model: o.model,
+      novelId: o.novelId,
+      sceneId: task.kind === 'scene' ? task.id : null,
+      chapterId: task.kind === 'chapter' ? task.id : null,
+      inputs: {},
+    },
+    base,
+  );
 }
+
+/** Andere Anfragen (z. B. Speichern aus dem Editor) zwischendurch drankommen lassen – die Datenbank arbeitet synchron. */
+const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export interface SummaryEstimate {
   tasks: { scenes: number; chapters: number; novel: number };
@@ -96,26 +102,37 @@ export interface SummaryEstimate {
   pricingKnown: boolean;
 }
 
-export function estimateSummaries(db: DB, o: SummaryJobOptions): SummaryEstimate {
+/**
+ * Jeder Task wird gerendert wie beim echten Lauf. Die Romandaten werden dafür einmal geladen (sonst läse jeder Render
+ * den ganzen Roman neu – das wüchse quadratisch mit der Romangröße), und zwischen den Tasks kommen andere Anfragen dran.
+ */
+export async function estimateSummaries(db: DB, o: SummaryJobOptions): Promise<SummaryEstimate> {
   const tasks = planTasks(db, o);
-  let promptTokens = 0;
-  let completionTokens = 0;
-  const outTokens = (kind: Task['kind']) => {
-    const prep = renderTask(db, o, tasks.find((x) => x.kind === kind)!);
-    const words = inputNumber(prep.prompt, prep.components, prep.inputs, LENGTH_OPTION_NAMES) ?? 200;
-    return Math.round(words * 1.6);
-  };
-  const perScene = tasks.some((x) => x.kind === 'scene') ? outTokens('scene') : 0;
-  const perChapter = tasks.some((x) => x.kind === 'chapter') ? outTokens('chapter') : 0;
+  const kinds = [...new Set(tasks.map((x) => x.kind))];
+  const promptIds = new Map(kinds.map((kind) => [kind, promptIdFor(db, o.novelId, kind)]));
+  // erwartete Antwortlänge je Art: hängt nur vom Prompt ab („Länge“/„Length“), nicht von der Stelle
+  const outTokens = new Map(
+    kinds.map((kind) => {
+      const prompt = resolvePrompt(db, { promptId: promptIds.get(kind)! });
+      const words = inputNumber(prompt, listComponents(db, prompt.lang), {}, LENGTH_OPTION_NAMES) ?? 200;
+      return [kind, Math.round(words * 1.6)];
+    }),
+  );
+  const perScene = outTokens.get('scene') ?? 0;
+  const perChapter = outTokens.get('chapter') ?? 0;
   const sceneCount = tasks.filter((x) => x.kind === 'scene').length;
   const chapterCount = tasks.filter((x) => x.kind === 'chapter').length;
+  const base = loadNovelPromptBase(db, o.novelId);
+  let promptTokens = 0;
+  let completionTokens = 0;
   for (const task of tasks) {
-    const prep = renderTask(db, o, task);
+    const prep = renderTask(db, o, task, promptIds.get(task.kind), base);
     let pt = estimateMessagesTokens(prep.result.messages);
     if (task.kind === 'chapter') pt += Math.round((perScene * sceneCount) / Math.max(1, chapterCount)); // noch fehlende Szenen-Zusammenfassungen
     if (task.kind === 'novel') pt += perChapter * chapterCount;
     promptTokens += pt;
-    completionTokens += outTokens(task.kind);
+    completionTokens += outTokens.get(task.kind)!;
+    await yieldToEventLoop();
   }
   const m = findModel(db, o.model.providerId, o.model.modelId);
   const cost = m?.pricing ? promptTokens * m.pricing.prompt + completionTokens * m.pricing.completion : null;

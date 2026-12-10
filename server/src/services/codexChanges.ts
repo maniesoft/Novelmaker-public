@@ -1,5 +1,6 @@
 // Kodex-Änderungen aus den Szenentexten sammeln (mit früheren Bänden der Serie), in Erzählreihenfolge.
-// Quelle sind die Blöcke im Szeneninhalt; gelesen werden nur Szenen, die überhaupt einen enthalten.
+// Quelle sind die Blöcke im Szeneninhalt, vorab ausgezogen in scenes.codex_changes (siehe db.ts); der Inhalt selbst wird
+// nur gelesen, wenn diese Spalte unbekannt ist.
 import { changeTargets, CODEX_CHANGE_NODE, extractCodexChanges, t, type CodexChangeBlock, type CodexChangeRef, type CodexTimeline, type PMDoc, type PMNode } from '@novelmaker/shared';
 import { HttpError, newId, parseJson, type DB } from '../db';
 import { createSnapshot, getNovel, getScene, updateScene } from '../repo/novels';
@@ -21,20 +22,19 @@ export function loadCodexTimeline(db: DB, novelId: string): CodexTimeline {
   const scenes: string[] = [];
   const changes: CodexChangeRef[] = [];
   const asOf: Record<string, string> = {};
+  // Inhalt nur, wo codex_changes unbekannt ist (z. B. von einer älteren Programmversion geschrieben)
   const sceneQuery = db.prepare(
-    `SELECT s.id, s.hide_from_ai, s.chapter_id, s.codex_as_of FROM scenes s JOIN chapters c ON c.id = s.chapter_id JOIN acts a ON a.id = c.act_id
+    `SELECT s.id, s.hide_from_ai, s.chapter_id, s.codex_as_of, s.codex_changes, CASE WHEN s.codex_changes IS NULL THEN s.content END AS content
+     FROM scenes s JOIN chapters c ON c.id = s.chapter_id JOIN acts a ON a.id = c.act_id
      WHERE a.novel_id = ? ORDER BY a.sort_order, a.rowid, c.sort_order, c.rowid, s.sort_order, s.rowid`,
   );
   const chapterQuery = db.prepare(
     'SELECT c.id FROM chapters c JOIN acts a ON a.id = c.act_id WHERE a.novel_id = ? ORDER BY a.sort_order, a.rowid, c.sort_order, c.rowid',
   );
-  const withChanges = db.prepare(
-    `SELECT s.id, s.content FROM scenes s JOIN chapters c ON c.id = s.chapter_id JOIN acts a ON a.id = c.act_id
-     WHERE a.novel_id = ? AND instr(s.content, ?) > 0`,
-  );
+  const blocksOf = (r: Row): CodexChangeBlock[] =>
+    r.codex_changes != null ? parseJson<CodexChangeBlock[]>(r.codex_changes, []) : extractCodexChanges(parseJson<PMDoc | null>(r.content, null)?.content);
   for (const n of timelineNovels(db, novelId)) {
     const rows = sceneQuery.all(n.id) as Row[];
-    const contents = new Map((withChanges.all(n.id, `"${CODEX_CHANGE_NODE}"`) as Row[]).map((r) => [r.id as string, r.content as string]));
     // Kapitel- und Szenennummern für die Anzeige (wie in der Gliederung, leere Kapitel zählen mit)
     const chapterNo = new Map((chapterQuery.all(n.id) as Row[]).map((c, i) => [c.id as string, i + 1]));
     const perChapter = new Map<string, number>();
@@ -46,9 +46,8 @@ export function loadCodexTimeline(db: DB, novelId: string): CodexTimeline {
       lastChapter = r.chapter_id;
       scenes.push(r.id);
       if (r.codex_as_of) asOf[r.id] = r.codex_as_of;
-      const content = contents.get(r.id);
-      if (!content) continue;
-      const blocks = extractCodexChanges(parseJson<PMDoc | null>(content, null)?.content);
+      if (r.codex_changes === '[]') continue;
+      const blocks = blocksOf(r);
       if (!blocks.length) continue;
       let label = t('Chapter {n}', { n: chapterNo.get(r.chapter_id) ?? '?' });
       if ((perChapter.get(r.chapter_id) ?? 0) > 1) label += `, ${t('Scene {n}', { n: sceneNo })}`;

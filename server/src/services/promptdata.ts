@@ -20,8 +20,11 @@ import {
   REFERENCE_INPUT_KINDS,
   renderPrompt,
   type ChatMessageData,
+  type CodexEntry,
+  type CodexTimeline,
   type GenerateRequest,
   type InputValues,
+  type Novel,
   type Prompt,
   type PromptActData,
   type PromptComponentData,
@@ -29,6 +32,8 @@ import {
   type RefValue,
   type RenderablePrompt,
   type RenderResult,
+  type Series,
+  type Snippet,
 } from '@novelmaker/shared';
 import { HttpError, parseJson, type DB } from '../db';
 import { listCodexForNovel, listSnippets } from '../repo/codex';
@@ -39,7 +44,7 @@ import { getPrompt, listComponents } from '../repo/prompts';
 
 type Row = Record<string, any>;
 
-export function loadActs(db: DB, novelId: string, sceneTextOverride?: { id: string; text: string }): PromptActData[] {
+export function loadActs(db: DB, novelId: string): PromptActData[] {
   const acts = db.prepare('SELECT id, title, summary FROM acts WHERE novel_id = ? ORDER BY sort_order, rowid').all(novelId) as Row[];
   const chapters = db
     .prepare('SELECT c.id, c.act_id, c.title, c.summary FROM chapters c JOIN acts a ON a.id = c.act_id WHERE a.novel_id = ? ORDER BY c.sort_order, c.rowid')
@@ -67,7 +72,7 @@ export function loadActs(db: DB, novelId: string, sceneTextOverride?: { id: stri
             id: s.id,
             title: s.title,
             summary: s.summary,
-            text: sceneTextOverride && sceneTextOverride.id === s.id ? sceneTextOverride.text : s.text,
+            text: s.text,
             povCharacterId: s.pov_character_id ?? null,
             povType: s.pov_type ?? null,
             labels: parseJson(s.labels, []),
@@ -122,31 +127,78 @@ function codexPosition(inp: BuildDataInput, acts: PromptActData[]): CodexPositio
   return sceneId ? { sceneId, narrative: true } : {};
 }
 
-export function buildPromptData(db: DB, inp: BuildDataInput, components?: PromptComponentData[]): PromptData {
-  const novel = getNovel(db, inp.novelId);
+/**
+ * Was jeder Prompt eines Romans braucht, unabhängig von der Stelle: Roman, Kodex, Szenen, Kodex-Verlauf, Snippets.
+ * Für viele Prompts hintereinander (Schätzung der Zusammenfassungen) einmal laden und an prepareRender weitergeben –
+ * sonst liest jeder Render den ganzen Roman (samt früherer Bände) neu. Wird beim Rendern nicht verändert.
+ */
+export interface NovelPromptBase {
+  novelId: string;
+  /** POV-Figur schon auf die Band-Fassung umgeleitet */
+  novel: Novel;
+  series: Series | null;
+  /** Band-Fassungen ersetzen gleichnamige Serien-Einträge (Stand ohne Kodex-Änderungen) */
+  codex: CodexEntry[];
+  /** Serien-ID → Band-Fassung */
+  redirect: Map<string, string>;
+  /** POV-Figuren schon auf Band-Fassungen umgeleitet */
+  acts: PromptActData[];
+  timeline: CodexTimeline;
+  snippets: Snippet[];
+}
+
+const redirector = (redirect: Map<string, string>) => (id: string | null | undefined) => (id ? (redirect.get(id) ?? id) : (id ?? null));
+
+export function loadNovelPromptBase(db: DB, novelId: string): NovelPromptBase {
+  const novel = getNovel(db, novelId);
   const series = novel.seriesId ? getSeries(db, novel.seriesId) : null;
   // Band-Fassungen ersetzen gleichnamige Serien-Einträge; Verweise auf diese zeigen dann auf die Band-Fassung
-  const { entries: baseCodex, redirect } = effectiveCodex(listCodexForNovel(db, novel.id));
-  const r = (id: string | null | undefined) => (id ? (redirect.get(id) ?? id) : (id ?? null));
-  let acts = loadActs(db, novel.id, inp.sceneId && inp.sceneText != null ? { id: inp.sceneId, text: inp.sceneText } : undefined);
+  const { entries: codex, redirect } = effectiveCodex(listCodexForNovel(db, novel.id));
+  const r = redirector(redirect);
+  let acts = loadActs(db, novel.id);
+  if (redirect.size)
+    acts = acts.map((a) => ({ ...a, chapters: a.chapters.map((c) => ({ ...c, scenes: c.scenes.map((sc) => ({ ...sc, povCharacterId: r(sc.povCharacterId) })) })) }));
+  return {
+    novelId: novel.id,
+    novel: redirect.size ? { ...novel, povCharacterId: r(novel.povCharacterId) } : novel,
+    series,
+    codex,
+    redirect,
+    acts,
+    timeline: loadCodexTimeline(db, novel.id),
+    snippets: listSnippets(db, novel.id),
+  };
+}
+
+/** Szenentext aus dem Editor (ungespeichert) statt des gespeicherten – als Kopie, `acts` bleibt unverändert. */
+function withSceneText(acts: PromptActData[], sceneId: string, text: string): PromptActData[] {
+  return acts.map((a) => ({
+    ...a,
+    chapters: a.chapters.map((c) => (c.scenes.some((s) => s.id === sceneId) ? { ...c, scenes: c.scenes.map((s) => (s.id === sceneId ? { ...s, text } : s)) } : c)),
+  }));
+}
+
+export function buildPromptData(db: DB, inp: BuildDataInput, components?: PromptComponentData[], base?: NovelPromptBase): PromptData {
+  const b = base && base.novelId === inp.novelId ? base : loadNovelPromptBase(db, inp.novelId);
+  const { redirect, timeline } = b;
+  const r = redirector(redirect);
+  const acts = inp.sceneId && inp.sceneText != null ? withSceneText(b.acts, inp.sceneId, inp.sceneText) : b.acts;
   // Kodex im Stand an dieser Stelle der Geschichte (Kodex-Änderungen im Text)
-  const timeline = loadCodexTimeline(db, novel.id);
   const position = codexPosition(inp, acts);
-  const resolved = resolveCodexAt(baseCodex, timeline, position, redirect);
+  const resolved = resolveCodexAt(b.codex, timeline, position, redirect);
   const codex = resolved.entries;
   let inputs = inp.inputs ?? {};
   if (redirect.size) {
-    acts = acts.map((a) => ({ ...a, chapters: a.chapters.map((c) => ({ ...c, scenes: c.scenes.map((sc) => ({ ...sc, povCharacterId: r(sc.povCharacterId) })) })) }));
     inputs = Object.fromEntries(
       Object.entries(inputs).map(([k, v]) => [k, Array.isArray(v) ? v.map((ref) => (ref.type === 'codex' && ref.id ? { ...ref, id: r(ref.id)! } : ref)) : v]),
     );
   }
   return {
-    novel: redirect.size ? { ...novel, povCharacterId: r(novel.povCharacterId) } : novel,
-    series,
+    novel: b.novel,
+    series: b.series,
     acts,
     codex,
-    snippets: listSnippets(db, novel.id),
+    snippets: b.snippets,
     components: components ?? listComponents(db),
     currentSceneId: inp.sceneId ?? null,
     currentChapterId: inp.chapterId ?? null,
@@ -245,7 +297,8 @@ export interface Prepared {
   inputs: InputValues;
 }
 
-export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: string | null; context?: RefValue[] }): Prepared {
+/** `base`: vorab geladene Romandaten (viele Renders hintereinander); ohne = frisch aus der Datenbank. */
+export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: string | null; context?: RefValue[] }, base?: NovelPromptBase): Prepared {
   const prompt = resolvePrompt(db, req);
   const components = listComponents(db, prompt.lang);
   let inputs = req.inputs ?? {};
@@ -274,6 +327,7 @@ export function prepareRender(db: DB, req: GenerateRequest & { chapterId?: strin
       chat: req.chatHistory || req.kind === 'chat' ? { history: req.chatHistory ?? [], message: req.message ?? '' } : undefined,
     },
     components,
+    base,
   );
   // Werkstatt-Vorschau ohne Editorposition: so tun, als stünde der Beat am Ende der Szene
   if (req.kind === 'preview' && req.textBefore === undefined && data.currentSceneId && EDITOR_TYPES.includes(prompt.type)) {
