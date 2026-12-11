@@ -1,6 +1,7 @@
 // Kodex-Änderungen (Fortschreibungen): Stand eines Kodex-Eintrags an einer Stelle der Geschichte.
 // Die Änderungen stehen als Blöcke im Szenentext; gilt ab ihrer Stelle, früher nicht.
-import type { CodexChangeBlock, CodexChangeRef, CodexChangeTarget, CodexEntry, CodexField, CodexPosition, CodexTimeline, RefValue } from '../types';
+import { N_, t } from '../i18n';
+import type { CodexChangeBlock, CodexChangeMode, CodexChangeRef, CodexChangeTarget, CodexEntry, CodexField, CodexInclusion, CodexPosition, CodexTimeline, RefValue } from '../types';
 
 /** Chat: Kodex-Stand am Ende des Romans, auch wenn der Kontext früher endet (ohne Angabe: automatisch nach dem Kontext). */
 export const CODEX_AS_OF_END = 'end';
@@ -31,6 +32,29 @@ export function changeFieldKey(target: string): string | null {
 }
 
 export const fieldTarget = (key: string) => `field:${key}`;
+
+/** Anzeigenamen der Modi (übersetzt wird beim Anzeigen mit t(x)) */
+export const MODE_LABEL: Record<CodexChangeMode, string> = {
+  add: N_('add'),
+  replace: N_('replace'),
+  remove: N_('remove'),
+  addItem: N_('add item'),
+  removeItem: N_('remove item'),
+};
+
+export const INCLUSION_LABEL: Record<CodexInclusion, string> = {
+  auto: N_('when mentioned'),
+  always: N_('always'),
+  never: N_('never'),
+};
+
+/** Anzeigename eines Ziels: Beschreibung, Aliase, Einbindung oder Feldname */
+export function targetLabel(target: string): string {
+  if (target === 'description') return t('Description');
+  if (target === 'aliases') return t('Aliases');
+  if (target === 'inclusion') return t('Inclusion');
+  return changeFieldKey(target) ?? target;
+}
 
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 

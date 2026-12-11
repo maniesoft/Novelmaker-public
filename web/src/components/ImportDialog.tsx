@@ -6,19 +6,7 @@ import { api, fileToBase64 } from '../lib/api';
 import { N_, t, tn, tr } from '../lib/i18n';
 import { keys, queryClient, useSeriesList } from '../lib/queries';
 import { toast } from '../lib/store';
-import { Button, Checkbox, cn, Field, formatNumber, Input, Modal, Select, Spinner } from './ui';
-
-function Radio({ checked, onChange, label, hint }: { checked: boolean; onChange: () => void; label: React.ReactNode; hint?: React.ReactNode }) {
-  return (
-    <label className="flex cursor-pointer items-start gap-2 text-sm">
-      <input type="radio" className="mt-0.5 size-4 accent-amber-700" checked={checked} onChange={onChange} />
-      <span>
-        {label}
-        {hint && <span className="block text-xs text-stone-500">{hint}</span>}
-      </span>
-    </label>
-  );
-}
+import { Button, Checkbox, cn, Field, formatNumber, Input, Modal, Radio, Select, Spinner } from './ui';
 
 const TYPE_PLURAL: Record<string, [string, string]> = {
   character: [N_('{n} character'), N_('{n} characters')],

@@ -4,6 +4,8 @@ import type { Snippet } from '@novelmaker/shared';
 import { api } from '../lib/api';
 import { keys, queryClient, useSnippets } from '../lib/queries';
 import { Button, cn, confirmDialog, Empty, formatDate, Input, Textarea } from '../components/ui';
+import { ExtrasExportMenu } from '../components/ExtrasExportMenu';
+import { ExtrasImportButton } from '../components/ExtrasImport';
 import { setSnippetPinned, useSnippetAutosave } from '../components/Pinned';
 import { t } from '../lib/i18n';
 
@@ -42,6 +44,11 @@ export function SnippetsPage() {
               <div className="truncate text-xs text-stone-500">{s.text.slice(0, 80) || t('empty')}</div>
             </button>
           ))}
+        </div>
+        <div className="flex gap-1 border-t border-stone-200 p-2 dark:border-stone-800">
+          <span className="ml-auto" />
+          <ExtrasImportButton novelId={novelId} kind="snippets" />
+          <ExtrasExportMenu novelId={novelId} kind="snippets" empty={!snippets?.length} />
         </div>
       </aside>
       <section className="min-w-0 flex-1 overflow-y-auto">

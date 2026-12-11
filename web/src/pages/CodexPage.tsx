@@ -9,6 +9,8 @@ import { isPinned, usePins } from '../lib/pins';
 import { toast } from '../lib/store';
 import { Badge, Button, cn, confirmDialog, Empty, Input, Spinner } from '../components/ui';
 import { CodexEntryEditor } from '../components/CodexEntryEditor';
+import { ExtrasExportMenu } from '../components/ExtrasExportMenu';
+import { ExtrasImportButton } from '../components/ExtrasImport';
 import { t, tn, tr } from '../lib/i18n';
 
 export function CodexPage() {
@@ -102,6 +104,11 @@ export function CodexPage() {
               </div>
             );
           })}
+        </div>
+        <div className="flex gap-1 border-t border-stone-200 p-2 dark:border-stone-800">
+          <span className="ml-auto" />
+          <ExtrasImportButton novelId={novelId} kind="codex" />
+          <ExtrasExportMenu novelId={novelId} kind="codex" empty={!entries.length} />
         </div>
       </aside>
       <section className="min-w-0 flex-1 overflow-y-auto">

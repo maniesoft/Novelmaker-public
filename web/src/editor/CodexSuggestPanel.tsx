@@ -2,14 +2,13 @@ import { useMemo } from 'react';
 import type { Editor } from '@tiptap/core';
 import { create } from 'zustand';
 import { Check, Sparkles, Square, X } from 'lucide-react';
-import { findQuote, makeId, type CodexChangeTarget, type CodexSuggestion, type ModelRef } from '@novelmaker/shared';
+import { findQuote, makeId, MODE_LABEL, targetLabel, type CodexChangeTarget, type CodexSuggestion, type ModelRef } from '@novelmaker/shared';
 import { CostLine, ModelPicker, useLastSelection, useTouched } from '../components/ai';
 import { Button, Spinner, Textarea } from '../components/ui';
 import { api } from '../lib/api';
 import { patchSettings, useCodex } from '../lib/queries';
 import { toast } from '../lib/store';
 import { t, tn } from '../lib/i18n';
-import { MODE_LABEL, targetLabel } from './CodexChangeView';
 
 interface Item extends CodexSuggestion {
   key: string;

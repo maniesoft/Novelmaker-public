@@ -152,6 +152,19 @@ export function Field({ label, hint, children, className }: { label: ReactNode; 
   );
 }
 
+/** Auswahlknopf mit Beschriftung und optionalem Hinweis darunter */
+export function Radio({ checked, onChange, label, hint }: { checked: boolean; onChange: () => void; label: ReactNode; hint?: ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2 text-sm">
+      <input type="radio" className="mt-0.5 size-4 accent-amber-700" checked={checked} onChange={onChange} />
+      <span>
+        {label}
+        {hint && <span className="block text-xs text-stone-500">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
 export function Checkbox({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; hint?: ReactNode }) {
   return (
     <label className="flex cursor-pointer items-start gap-2 text-sm">

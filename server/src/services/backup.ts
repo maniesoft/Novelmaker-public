@@ -11,9 +11,9 @@ import type { DB } from '../db';
 const BACKUP_FILE = /^novelmaker-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{3})?(?:-([\w-]+))?\.db$/;
 
 /** Sprachneutrale Kennungen für den Sicherungsgrund; sie landen unverändert im Dateinamen. */
-export type BackupReason = 'manual' | 'quit' | 'startup' | 'pre-delete' | 'pre-codex-merge' | 'pre-relocate' | 'pre-overwrite';
+export type BackupReason = 'manual' | 'quit' | 'startup' | 'pre-delete' | 'pre-codex-merge' | 'pre-import' | 'pre-relocate' | 'pre-overwrite';
 
-const REASONS = new Set<string>(['manual', 'quit', 'startup', 'pre-delete', 'pre-codex-merge', 'pre-relocate', 'pre-overwrite']);
+const REASONS = new Set<string>(['manual', 'quit', 'startup', 'pre-delete', 'pre-codex-merge', 'pre-import', 'pre-relocate', 'pre-overwrite']);
 
 /** Ältere Sicherungen tragen deutsche Beschriftungen; sie werden beim Anzeigen auf die Kennungen abgebildet. */
 const LEGACY_REASONS: Record<string, BackupReason> = {

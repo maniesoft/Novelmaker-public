@@ -5,6 +5,8 @@ import {
   changesForEntry,
   CODEX_TYPES,
   codexTypeLabel,
+  MODE_LABEL,
+  targetLabel,
   type CodexChangeRef,
   type CodexChangeTarget,
   type CodexEntry,
@@ -14,9 +16,10 @@ import {
 } from '@novelmaker/shared';
 import { insertCodexChangeInScene, useCodexBase, useListFields } from '../lib/codexState';
 import { CostLine, ModelPicker, useLastSelection, useTouched } from './ai';
-import { EntryState, MODE_LABEL, targetLabel } from '../editor/CodexChangeView';
+import { EntryState } from '../editor/CodexChangeView';
 import { api } from '../lib/api';
 import { t, tn } from '../lib/i18n';
+import { registerPendingEdit } from '../lib/pendingEdits';
 import { keys, patchSettings, queryClient } from '../lib/queries';
 import { isPinned, togglePin, usePins } from '../lib/pins';
 import { toast } from '../lib/store';
@@ -64,12 +67,14 @@ export function CodexEntryEditor({ entry, all, novelId, inSeries, relations, onO
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, immediate ? 0 : 700);
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // vor einem Export speichern; beim Schließen sowieso
+    const unregister = registerPendingEdit(flush);
+    return () => {
+      unregister();
       void flush();
-    },
-    [], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setLevel = async (level: 'novel' | 'series') => {
     await flush();

@@ -33,6 +33,8 @@ import {
   usePromptInputs,
   WarningsList,
 } from '../components/ai';
+import { ExtrasExportMenu } from '../components/ExtrasExportMenu';
+import { ExtrasImportButton } from '../components/ExtrasImport';
 import { Markdown } from '../components/Markdown';
 import { Badge, Button, cn, confirmDialog, Empty, Field, formatDate, Input, Menu, MenuItem, Modal, Select, Spinner, Textarea } from '../components/ui';
 import { api, copyText, streamSSE } from '../lib/api';
@@ -93,6 +95,11 @@ export function ChatPage() {
               </button>
             </div>
           ))}
+        </div>
+        <div className="flex gap-1 border-t border-stone-200 p-2 dark:border-stone-800">
+          <span className="ml-auto" />
+          <ExtrasImportButton novelId={novelId} kind="chats" />
+          <ExtrasExportMenu novelId={novelId} kind="chats" chatId={threadId} empty={!threads?.length} />
         </div>
       </aside>
       <section className="min-w-0 flex-1">

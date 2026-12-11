@@ -39,6 +39,7 @@ function backupReasonLabel(reason: string | null): string | null {
     case 'startup': return t('Backup at startup');
     case 'pre-delete': return t('Backup before deleting');
     case 'pre-codex-merge': return t('Backup before merging codex');
+    case 'pre-import': return t('Backup before importing');
     case 'pre-relocate': return t('Backup before changing database location');
     case 'pre-overwrite': return t('Backup of overwritten database');
     default: return null;

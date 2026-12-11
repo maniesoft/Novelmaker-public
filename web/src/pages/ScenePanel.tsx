@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, History, RotateCcw, ScanEye, Sparkles, Square, Trash2, X } from 'lucide-react';
-import { codexChangeOf, codexTypeLabel, docToHtml, isExcludedFrame, type CodexChangeBlock, type GenerateRequest, type PMNode, type ModelRef, type Outline, type PreviewResult, type SceneMeta, type SceneSnapshot } from '@novelmaker/shared';
+import { codexChangeOf, codexTypeLabel, docToHtml, isExcludedFrame, MODE_LABEL, targetLabel, type CodexChangeBlock, type GenerateRequest, type PMNode, type ModelRef, type Outline, type PreviewResult, type SceneMeta, type SceneSnapshot } from '@novelmaker/shared';
 import {
   CodexReasons,
   CostLine,
@@ -28,7 +28,6 @@ import { aiPinnedCodexIds } from '../lib/pins';
 import { sceneOptions } from './ChatPage';
 import { deleteOutlineItem } from './OutlineTree';
 import { t, tn } from '../lib/i18n';
-import { MODE_LABEL, targetLabel } from '../editor/CodexChangeView';
 import { CodexSuggestPanel } from '../editor/CodexSuggestPanel';
 
 type Tab = 'scene' | 'codex' | 'ai' | 'history';

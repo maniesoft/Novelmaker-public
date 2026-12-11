@@ -1,6 +1,8 @@
-// Export und Kopieren: ganzer Roman, Akt, Kapitel oder Szene.
+// Export und Kopieren: ganzer Roman, Akt, Kapitel oder Szene; dazu Kodex, Snippets und Chats.
+import type { ExtrasKind } from '@novelmaker/shared';
 import { saveAllOrThrow } from '../editor/scope';
 import { api, copyRich, download } from './api';
+import { flushPendingEdits } from './pendingEdits';
 import { toast } from './store';
 import { t, tn } from './i18n';
 
@@ -30,6 +32,18 @@ export async function downloadPart(novelId: string, part: ExportPart, format: 'd
     return toast.error(e);
   }
   download(`/api/novels/${novelId}/export/${format}${query(part)}`);
+}
+
+/** Kodex, Snippets oder Chats als Word oder Markdown; bei Chats mit chatId nur dieser eine. */
+export async function downloadExtras(novelId: string, kind: ExtrasKind, format: 'docx' | 'markdown', chatId?: string) {
+  try {
+    await flushPendingEdits();
+    // der Kodex-Export enthält die Kodex-Änderungen aus dem Szenentext
+    if (kind === 'codex') await saveAllOrThrow();
+  } catch (e) {
+    return toast.error(e);
+  }
+  download(`/api/novels/${novelId}/export/${kind}/${format}${chatId ? `?item=${encodeURIComponent(chatId)}` : ''}`);
 }
 
 /** Alle Daten als JSON (ohne API-Schlüssel, nicht wieder einlesbar – wiederhergestellt wird aus den Datenbank-Sicherungen). */

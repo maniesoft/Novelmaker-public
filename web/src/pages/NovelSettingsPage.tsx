@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Check, Copy, Download, FileDown, ImagePlus, Library, ListPlus, Loader2, Plus, Save, Sparkles, Trash2, Unlink } from 'lucide-react';
-import type { CodexEntry, Novel, NovelListItem, NovelSettings, Series } from '@novelmaker/shared';
+import type { CodexEntry, ExtrasKind, Novel, NovelListItem, NovelSettings, Series } from '@novelmaker/shared';
 import { api } from '../lib/api';
 import { keys, patchSettings, queryClient, useCodex, useNovel, useNovels, usePrompts, useSeriesList, useSettings } from '../lib/queries';
-import { copyPart, downloadJsonExport, downloadPart, jsonExportHint } from '../lib/exporting';
+import { copyPart, downloadExtras, downloadJsonExport, downloadPart, jsonExportHint } from '../lib/exporting';
 import { toast } from '../lib/store';
 import { Badge, Button, Checkbox, cn, confirmDialog, Field, Input, Modal, Select, Spinner, Textarea } from '../components/ui';
 import { SummariesDialog } from '../components/SummariesDialog';
@@ -338,6 +338,31 @@ function SettingsForm({ novel }: { novel: Novel }) {
             </p>
             <p className="mt-1 text-xs text-stone-500">
               {t('JSON export:')} {jsonExportHint()}
+            </p>
+            <div className="mt-4 mb-2 text-sm font-medium">{t('Codex, snippets, and chats')}</div>
+            <div className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-2">
+              {(
+                [
+                  ['codex', t('Codex')],
+                  ['snippets', t('Snippets')],
+                  ['chats', t('Chats')],
+                ] as [ExtrasKind, string][]
+              ).map(([kind, label]) => (
+                <Fragment key={kind}>
+                  <span className="pr-2 text-sm">{label}</span>
+                  <Button icon={<FileDown className="size-4" />} onClick={() => void downloadExtras(novel.id, kind, 'docx')}>
+                    Word (docx)
+                  </Button>
+                  <Button icon={<FileDown className="size-4" />} onClick={() => void downloadExtras(novel.id, kind, 'markdown')}>
+                    Markdown
+                  </Button>
+                </Fragment>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-stone-500">
+              {t(
+                'The codex export includes fields, relationships, notes, and the codex changes in the story. A single chat can be exported via “Export” below the chat list. Markdown exports can be read into a novel again via “Import” below the lists.',
+              )}
             </p>
           </Section>
 

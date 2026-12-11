@@ -7,6 +7,7 @@ import { BookOpen, ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, FileTex
 import { codexTypeLabel, docToHtml, type CodexEntry, type Outline, type Scene, type SceneMeta, type Snippet } from '@novelmaker/shared';
 import { api } from '../lib/api';
 import { keys, queryClient, useCodex, useSnippets } from '../lib/queries';
+import { registerPendingEdit } from '../lib/pendingEdits';
 import { isPinned, setPinAi, togglePin, usePins } from '../lib/pins';
 import { toast, useUi } from '../lib/store';
 import { Badge, Button, cn, IconButton, Input, Menu, MenuItem, Textarea } from './ui';
@@ -71,12 +72,14 @@ export function useSnippetAutosave(snippet: Snippet, novelId: string) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(save, 700);
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // vor einem Export speichern; beim Schließen sowieso
+    const unregister = registerPendingEdit(() => (timer.current ? save() : Promise.resolve()));
+    return () => {
+      unregister();
       if (timer.current) void save();
-    },
-    [save],
-  );
+    };
+  }, [save]);
   return {
     title,
     text,

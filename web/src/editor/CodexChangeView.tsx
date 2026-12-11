@@ -8,6 +8,8 @@ import {
   codexTypeLabel,
   extractCodexChanges,
   fieldTarget,
+  INCLUSION_LABEL,
+  MODE_LABEL,
   type CodexChangeMode,
   type CodexChangeTarget,
   type CodexEntry,
@@ -17,30 +19,8 @@ import {
 import { Badge, cn, IconButton } from '../components/ui';
 import { resolveCodex, useCodexBase, useListFields, type CodexBase } from '../lib/codexState';
 import { useOutline } from '../lib/queries';
-import { N_, t } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { useSceneScope } from './scope';
-
-export const MODE_LABEL: Record<CodexChangeMode, string> = {
-  add: N_('add'),
-  replace: N_('replace'),
-  remove: N_('remove'),
-  addItem: N_('add item'),
-  removeItem: N_('remove item'),
-};
-
-export const INCLUSION_LABEL: Record<CodexInclusion, string> = {
-  auto: N_('when mentioned'),
-  always: N_('always'),
-  never: N_('never'),
-};
-
-/** Anzeigename eines Ziels: Beschreibung, Aliase, Einbindung oder Feldname */
-export function targetLabel(target: string): string {
-  if (target === 'description') return t('Description');
-  if (target === 'aliases') return t('Aliases');
-  if (target === 'inclusion') return t('Inclusion');
-  return changeFieldKey(target) ?? target;
-}
 
 /** Erlaubte Modi je Ziel */
 export function modesFor(target: string, listField: boolean): CodexChangeMode[] {

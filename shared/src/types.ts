@@ -250,6 +250,33 @@ export interface Snippet {
   updatedAt: string;
 }
 
+// ---------------------------------------------------------------- Kodex, Snippets, Chats: Export und Rück-Import
+
+export type ExtrasKind = 'codex' | 'snippets' | 'chats';
+
+/** Kodex-Einträge, die es im Roman schon gibt (gleicher Name, anderer Inhalt): überspringen oder aktualisieren */
+export type ExtrasExisting = 'skip' | 'update';
+
+export interface ExtrasImportPreview {
+  kind: ExtrasKind;
+  /** Einträge, Snippets bzw. Chats in der Datei */
+  total: number;
+  /** werden neu angelegt */
+  created: number;
+  /** schon genau so im Roman: werden übersprungen */
+  unchanged: number;
+  /** nur Kodex: gleichnamig im Roman, aber mit anderem Inhalt */
+  existing: string[];
+  warnings: string[];
+}
+
+export interface ExtrasImportResult {
+  created: number;
+  updated: number;
+  /** unverändert oder übersprungen */
+  skipped: number;
+}
+
 // ---------------------------------------------------------------- Import
 
 /** Wie Szenentext ohne Trennlinie (Zusammenfassung ____ Prosa) behandelt wird (nur Novelcrafter-Format). */

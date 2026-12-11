@@ -1,17 +1,31 @@
-import type { FastifyInstance } from 'fastify';
-import { t, type ImportOptions, type Novel, type PMDoc, type Scene, type Series } from '@novelmaker/shared';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { t, type ExtrasExisting, type ExtrasKind, type ImportOptions, type Novel, type PMDoc, type Scene, type Series } from '@novelmaker/shared';
 import type { AppContext } from '../app';
 import { HttpError } from '../db';
 import * as R from '../repo/novels';
 import { getAppSettings } from '../repo/settings';
 import { createBackup } from '../services/backup';
 import { planExport, renderClipboard, renderDocx, renderMarkdown, type ExportScope } from '../services/exporters';
+import { EXTRAS_KINDS, planExtras, renderExtrasDocx, renderExtrasMarkdown } from '../services/exportExtras';
+import { analyzeExtrasImport, runExtrasImport } from '../services/importExtras';
 import { analyzeImport, runImport } from '../services/importers';
 
 type P = { id: string };
 
 function safeFilename(s: string) {
   return (s || 'roman').replace(/[^\p{L}\p{N} _.-]+/gu, '').trim() || 'roman';
+}
+
+function sendMarkdown(reply: FastifyReply, name: string, text: string) {
+  reply.header('Content-Type', 'text/markdown; charset=utf-8').header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(safeFilename(name))}.md`);
+  return text;
+}
+
+function sendDocx(reply: FastifyReply, name: string, buf: Buffer) {
+  reply
+    .header('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+    .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(safeFilename(name))}.docx`);
+  return reply.send(buf);
 }
 
 export function registerNovelRoutes(app: FastifyInstance, { db }: AppContext) {
@@ -91,16 +105,36 @@ export function registerNovelRoutes(app: FastifyInstance, { db }: AppContext) {
     const sceneHeadings = sh === '1' ? true : sh === '0' ? false : getAppSettings(db).exportSceneHeadings;
     const plan = planExport(db, req.params.id, scope, req.query.item ?? null, { sceneHeadings });
     if (format === 'clipboard') return { label: plan.label, ...renderClipboard(plan) };
-    const name = safeFilename(scope === 'novel' ? plan.novel.title : `${plan.novel.title} - ${plan.label}`);
-    if (format === 'markdown') {
-      reply.header('Content-Type', 'text/markdown; charset=utf-8').header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}.md`);
-      return renderMarkdown(plan);
-    }
-    const buf = await renderDocx(plan);
-    reply
-      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-      .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}.docx`);
-    return reply.send(buf);
+    const name = scope === 'novel' ? plan.novel.title : `${plan.novel.title} - ${plan.label}`;
+    if (format === 'markdown') return sendMarkdown(reply, name, renderMarkdown(plan));
+    return sendDocx(reply, name, await renderDocx(plan));
+  });
+  /** Kodex, Snippets oder Chats als Word oder Markdown; bei Chats mit ?item=<Chat-ID> nur dieser eine Chat. */
+  type ExtrasReq = { Params: P & { what: string; format: string }; Querystring: { item?: string } };
+  app.get<ExtrasReq>('/api/novels/:id/export/:what/:format', async (req, reply) => {
+    const { what, format } = req.params;
+    if (!EXTRAS_KINDS.includes(what as ExtrasKind)) throw new HttpError(400, t('Unknown export type “{what}”.', { what }));
+    if (format !== 'docx' && format !== 'markdown') throw new HttpError(400, t('Unknown export format “{format}”.', { format }));
+    const plan = planExtras(db, req.params.id, what as ExtrasKind, what === 'chats' ? req.query.item : null);
+    const name = `${plan.novelTitle} - ${plan.heading}`;
+    if (format === 'markdown') return sendMarkdown(reply, name, renderExtrasMarkdown(plan));
+    return sendDocx(reply, name, await renderExtrasDocx(plan));
+  });
+  /** Markdown-Export von Kodex, Snippets oder Chats wieder in diesen Roman einlesen (Datei base64-kodiert): erst Vorschau, dann Import. */
+  type ExtrasImportReq = { Params: P & { what: string }; Body: { data?: string; existing?: ExtrasExisting } };
+  const extrasImport = (req: { params: ExtrasImportReq['Params']; body: ExtrasImportReq['Body'] }) => {
+    const { what } = req.params;
+    if (!EXTRAS_KINDS.includes(what as ExtrasKind)) throw new HttpError(400, t('Unknown export type “{what}”.', { what }));
+    if (!req.body?.data) throw new HttpError(400, t('No file received.'));
+    return { kind: what as ExtrasKind, data: Buffer.from(req.body.data, 'base64') };
+  };
+  app.post<ExtrasImportReq>('/api/novels/:id/import/:what/analyze', async (req) => {
+    const f = extrasImport(req);
+    return analyzeExtrasImport(db, req.params.id, f.kind, f.data);
+  });
+  app.post<ExtrasImportReq>('/api/novels/:id/import/:what', async (req) => {
+    const f = extrasImport(req);
+    return runExtrasImport(db, req.params.id, f.kind, f.data, req.body.existing === 'update' ? 'update' : 'skip');
   });
   // Import (Datei base64-kodiert): docx, Markdown, Text oder Zip – einfaches Format oder Novelcrafter-Export (options.format)
   type ImportBody = { Body: { filename?: string; data: string; options?: ImportOptions } };

@@ -269,7 +269,8 @@ function docxLooksLikeNovelcrafter(doc: DocContent): boolean {
 // ---------------------------------------------------------------- Markdown und Text lesen
 
 /** Text-Datei dekodieren: UTF-8, sonst Windows-1252 (ältere deutsche txt-Dateien). */
-function decodeText(buf: Uint8Array): string {
+/** Text einer Datei: UTF-8, sonst Latin-1; ohne BOM, Zeilenenden \n. */
+export function decodeText(buf: Uint8Array): string {
   let s: string;
   try {
     s = new TextDecoder('utf-8', { fatal: true }).decode(buf);
