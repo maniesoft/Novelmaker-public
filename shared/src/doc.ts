@@ -13,6 +13,11 @@ export function isExcludedFrame(node: PMNode): boolean {
   return node.type === FRAME_NODE && node.attrs?.excluded !== false;
 }
 
+/** Beat mit `aiHidden`: Beats davor bekommen ihn nicht als folgenden Beat zu sehen (er selbst lässt sich weiter generieren). */
+export function isAiHiddenBeat(node: PMNode): boolean {
+  return node.type === BEAT_NODE && node.attrs?.aiHidden === true;
+}
+
 export function emptyDoc(): PMDoc {
   return { type: 'doc', content: [{ type: 'paragraph' }] };
 }
@@ -256,7 +261,7 @@ export function nodesToHtml(nodes: PMNode[] | undefined, opts: HtmlOptions = {})
           return '<hr>';
         case BEAT_NODE:
           if (opts.manuscript) return '';
-          return `<div class="beat-static"><span class="beat-static-label">${esc(t('Beat'))}</span>${inlineHtml(n.content)}</div>`;
+          return `<div class="beat-static${isAiHiddenBeat(n) ? ' beat-static-ai-hidden' : ''}"><span class="beat-static-label">${esc(t('Beat'))}</span>${inlineHtml(n.content)}</div>`;
         case NOTE_NODE:
           if (opts.manuscript) return '';
           return `<div class="note-static" data-label="${esc(t('Note · not part of the manuscript'))}">${inlineHtml(n.content)}</div>`;
@@ -363,12 +368,16 @@ export function nodeText(node: PMNode): string {
   return inlineText(node);
 }
 
-/** Texte aller Beats in Dokumentreihenfolge (auch in Rahmen, nicht in ausgeblendeten); leere Beats fallen weg. */
+/**
+ * Texte aller Beats in Dokumentreihenfolge (auch in Rahmen, nicht in ausgeblendeten); leere und für die KI
+ * ausgeblendete Beats fallen weg.
+ */
 export function beatTexts(nodes: PMNode[] | undefined): string[] {
   const out: string[] = [];
   const walk = (list: PMNode[] | undefined) => {
     for (const n of list ?? []) {
       if (n.type === BEAT_NODE) {
+        if (isAiHiddenBeat(n)) continue;
         const text = inlineText(n).trim();
         if (text) out.push(text);
       } else if (n.type === NOTE_NODE || n.type === CODEX_CHANGE_NODE || isExcludedFrame(n)) continue;

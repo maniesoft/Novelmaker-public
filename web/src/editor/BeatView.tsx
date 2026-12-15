@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
-import { Archive, Check, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react';
+import { Archive, Check, Eye, EyeOff, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { nodeText, textToNodes, type GenerateRequest, type InputValues, type ModelRef, type PMNode } from '@novelmaker/shared';
 import {
   CostLine,
@@ -26,9 +26,10 @@ import { BEAT_GENERATE_EVENT, frameStamp } from './extensions';
 import { t, tn } from '../lib/i18n';
 import { beatsAfterPos, codexChangesBefore, fullText, snapshotBeforeAI, stashInFrame, textAfterPos, textBeforePos, useSceneScope } from './scope';
 
-export function BeatView({ node, getPos, editor, deleteNode }: NodeViewProps) {
+export function BeatView({ node, getPos, editor, deleteNode, updateAttributes }: NodeViewProps) {
   const { novelId, sceneId } = useSceneScope();
   const beatId = node.attrs.id as string;
+  const aiHidden = node.attrs.aiHidden === true;
   const genKey = `beat:${beatId}`;
   const gen = useGen((s) => s.gens[genKey]);
   const start = useGen((s) => s.start);
@@ -122,11 +123,30 @@ export function BeatView({ node, getPos, editor, deleteNode }: NodeViewProps) {
   const words = gen?.text ? gen.text.trim().split(/\s+/).length : 0;
 
   return (
-    <NodeViewWrapper className="beat-node group/beat" data-beat-id={beatId} onMouseEnter={refreshEstimate}>
+    <NodeViewWrapper className={cn('beat-node group/beat', aiHidden && 'beat-ai-hidden')} data-beat-id={beatId} onMouseEnter={refreshEstimate}>
       <div contentEditable={false} className="flex items-center gap-2 border-b border-amber-200/80 px-2 py-1 select-none dark:border-amber-800/50">
         <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-amber-900 uppercase dark:bg-amber-800 dark:text-amber-100">{t('Beat')}</span>
         <span className="truncate text-[11px] text-amber-800/70 dark:text-amber-300/60">{t('Instruction for the AI · Ctrl+Enter generates')}</span>
-        <IconButton title={t('Delete beat')} className="ml-auto size-6 opacity-0 group-hover/beat:opacity-100" onClick={() => deleteNode()}>
+        <button
+          type="button"
+          onClick={() => updateAttributes({ aiHidden: !aiHidden })}
+          title={
+            aiHidden
+              ? t('Hidden: earlier beats in the scene don’t see this beat as a following beat. Generating this beat itself still works. Click to show.')
+              : t('Visible: earlier beats in the scene see this beat as a following beat. Click to hide.')
+          }
+          aria-pressed={aiHidden}
+          className={cn(
+            'ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium',
+            aiHidden
+              ? 'bg-stone-200 text-stone-700 hover:bg-stone-300 dark:bg-stone-700 dark:text-stone-200 dark:hover:bg-stone-600'
+              : 'text-amber-700/70 hover:bg-amber-100 hover:text-amber-900 dark:text-amber-300/60 dark:hover:bg-amber-900/50 dark:hover:text-amber-100',
+          )}
+        >
+          {aiHidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+          {aiHidden && t('hidden from the AI')}
+        </button>
+        <IconButton title={t('Delete beat')} className="size-6 opacity-0 group-hover/beat:opacity-100" onClick={() => deleteNode()}>
           <Trash2 className="size-3.5" />
         </IconButton>
       </div>

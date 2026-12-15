@@ -107,6 +107,12 @@ export const Beat = Node.create({
         parseHTML: (el) => el.getAttribute('data-id'),
         renderHTML: (attrs) => ({ 'data-id': attrs.id }),
       },
+      /** Beats davor sehen diesen nicht als folgenden Beat */
+      aiHidden: {
+        default: false,
+        parseHTML: (el) => el.getAttribute('data-ai-hidden') === 'true',
+        renderHTML: (attrs) => (attrs.aiHidden ? { 'data-ai-hidden': 'true' } : {}),
+      },
     };
   },
   parseHTML() {

@@ -279,7 +279,7 @@ Ein Novelmaker-Prompt besteht aus vier Teilen (Rolle & Stil, Kontext-Bausteine, 
 | Teil | Inhalt |
 |---|---|
 | **Rolle & Stil** | Freier Text: wer die KI ist und wie sie schreiben soll („Du bist eine ehrliche Lektorin …“, ein ganzer Stilguide, Verbote). |
-| **Kontext-Bausteine** | Zum Anhaken: zusätzliche Anweisungen des Romans, verbotene Wörter (Aliase eines Kodex-Eintrags), Romaninfo, Kodex, bisherige Handlung, Zusammenfassung der Szene, beim Ausführen wählbarer Kontext, Ende der vorigen Szene (*n* Wörter, wahlweise nur bei gleicher POV-Figur), Text vor dem Cursor (*n* Wörter, wahlweise als Stilvorlage), Text nach dem Cursor, die später in der Szene folgenden Beats (damit die KI nichts davon vorwegnimmt), markierter Text, bei Zusammenfassungen der zusammenzufassende Text. Angeboten wird, was zum Prompt-Typ passt. |
+| **Kontext-Bausteine** | Zum Anhaken: zusätzliche Anweisungen des Romans, verbotene Wörter (Aliase eines Kodex-Eintrags), Romaninfo, Kodex, bisherige Handlung, Zusammenfassung der Szene, beim Ausführen wählbarer Kontext, Ende der vorigen Szene (*n* Wörter, wahlweise nur bei gleicher POV-Figur), Text vor dem Cursor (*n* Wörter, wahlweise als Stilvorlage), Text nach dem Cursor, die später in der Szene folgenden Beats (damit die KI nichts davon vorwegnimmt; der Augen-Knopf im Beat blendet ihn für die Beats davor aus), markierter Text, bei Zusammenfassungen der zusammenzufassende Text. Angeboten wird, was zum Prompt-Typ passt. |
 | **Aufgabe** | Freier Text: was die KI tun soll (im Chat: Regeln für die Antworten). |
 | **Optionen** | Felder, die beim Ausführen gewählt werden, z. B. *Wörter: 200 / 400 / 600*. *Wörter* begrenzt auch die Antwortlänge, *Länge* tut das bei Zusammenfassungen. |
 

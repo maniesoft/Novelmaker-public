@@ -74,4 +74,22 @@ describe('Beats', () => {
     expect(beatTexts(nodes)).toEqual(['Aurica trifft Fabian.', 'Aurica in der Umkleide.', 'Schichtbeginn.']);
     expect(beatTexts(undefined)).toEqual([]);
   });
+
+  it('beatTexts: für die KI ausgeblendete Beats fallen weg, auch in Rahmen', () => {
+    const hidden = (text: string) => ({ ...beat(text), attrs: { id: text, aiHidden: true } });
+    const nodes = [
+      beat('Aurica trifft Fabian.'),
+      hidden('Nur ein Merkzettel.'),
+      { type: 'frame', attrs: { title: 'Plan', excluded: false }, content: [hidden('Noch offen.'), beat('Aurica in der Umkleide.')] },
+      { ...beat('Schichtbeginn.'), attrs: { id: 'x', aiHidden: false } },
+    ];
+    expect(beatTexts(nodes)).toEqual(['Aurica trifft Fabian.', 'Aurica in der Umkleide.', 'Schichtbeginn.']);
+  });
+
+  it('docToHtml markiert für die KI ausgeblendete Beats', () => {
+    const doc: PMDoc = { type: 'doc', content: [{ ...beat('Offen'), attrs: { id: 'a', aiHidden: true } }, beat('Sichtbar')] };
+    const html = docToHtml(doc);
+    expect(html).toContain('class="beat-static beat-static-ai-hidden"');
+    expect(html.match(/beat-static-ai-hidden/g)).toHaveLength(1);
+  });
 });

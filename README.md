@@ -279,7 +279,7 @@ A Novelmaker prompt consists of four parts (role & style, context blocks, task, 
 | Part | Content |
 |---|---|
 | **Role & style** | Free text: who the AI is and how it should write ("You are an honest editor…", a whole style guide, things to avoid). |
-| **Context blocks** | Tick what the AI should get: the novel's additional instructions, banned words (the aliases of a codex entry), novel info, codex, story so far, the scene summary, context chosen at run time, the end of the previous scene (*n* words, optionally only with the same POV character), the text before the cursor (*n* words, optionally as a style example), the text after the cursor, the beats that come later in the scene (so the AI doesn’t anticipate them), the selected text, and for summaries the text to summarise. Only blocks that fit the prompt type are offered. |
+| **Context blocks** | Tick what the AI should get: the novel's additional instructions, banned words (the aliases of a codex entry), novel info, codex, story so far, the scene summary, context chosen at run time, the end of the previous scene (*n* words, optionally only with the same POV character), the text before the cursor (*n* words, optionally as a style example), the text after the cursor, the beats that come later in the scene (so the AI doesn’t anticipate them; the eye button in a beat hides it from earlier beats), the selected text, and for summaries the text to summarise. Only blocks that fit the prompt type are offered. |
 | **Task** | Free text: what the AI should do (in chat: rules for the answers). |
 | **Options** | Fields chosen when running, e.g. *Words: 200 / 400 / 600*. *Words* also limits the answer length; *Length* does the same for summaries. |
 

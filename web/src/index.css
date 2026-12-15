@@ -111,6 +111,11 @@ body {
 .beat-static {
   scroll-margin-top: 1.5rem;
 }
+/* Für die KI ausgeblendet: Beats davor sehen ihn nicht als folgenden Beat */
+.beat-node.beat-ai-hidden,
+.beat-static-ai-hidden {
+  @apply border-dashed;
+}
 .beat-static-label {
   @apply mr-2 rounded bg-amber-200 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-900 dark:bg-amber-800 dark:text-amber-100;
 }
