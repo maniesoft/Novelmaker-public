@@ -21,6 +21,7 @@ import { api } from '../lib/api';
 import { invalidateNovel, keys, queryClient, useManuscript, useOutline, useScene } from '../lib/queries';
 import { toast, useUi } from '../lib/store';
 import { SceneEditor } from '../editor/SceneEditor';
+import { BeatRail } from '../editor/BeatRail';
 import { ContinuePanel, RewritePanel, useContinue } from '../editor/RewritePanel';
 import { saveAllOrThrow, useActiveEditor, useSaveState } from '../editor/scope';
 import { OutlineTree, chapterLabel, sceneLabel, visibility } from './OutlineTree';
@@ -47,6 +48,7 @@ export function WritePage({ manuscript }: { manuscript?: boolean }) {
   const pinned = usePinnedItems(novelId, outline);
   const [liveWords, setLiveWords] = useState<{ sceneId: string; words: number } | null>(null);
   const activeSceneId = useActiveEditor((s) => s.sceneId);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const lastKey = `nm-last-scene-${novelId}`;
   useEffect(() => {
@@ -86,40 +88,43 @@ export function WritePage({ manuscript }: { manuscript?: boolean }) {
       )}
       <section className="flex min-w-0 flex-1 flex-col">
         <Toolbar outline={outline} sceneId={current?.scene.id} novelWords={novelWords} sceneWords={current ? (liveWords?.sceneId === current.scene.id ? liveWords.words : current.scene.wordCount) : 0} manuscript={manuscript} />
-        <div className="min-h-0 flex-1 overflow-y-auto" id="editor-scroll">
-          {manuscript ? (
-            <ManuscriptView novelId={novelId} onWords={setLiveWords} />
-          ) : sceneId && current ? (
-            <SingleScene key={sceneId} outline={outline} sceneId={sceneId} onWords={(w) => setLiveWords({ sceneId, words: w })} />
-          ) : allScenes.length === 0 ? (
-            <Empty title={t('No scene yet')}>
-              <div className="mt-4">
-                <Button
-                  variant="primary"
-                  onClick={async () => {
-                    try {
-                      await api.post('/api/chapters', { actId: outline.acts[0].id });
-                      await queryClient.refetchQueries({ queryKey: keys.outline(novelId) });
-                      const first = queryClient.getQueryData<Outline>(keys.outline(novelId))?.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes))[0];
-                      invalidateNovel(novelId);
-                      if (first) navigate(`/novel/${novelId}/write/${first.id}`);
-                    } catch (e) {
-                      toast.error(e);
-                    }
-                  }}
-                >
-                  {t('Create chapter')}
-                </Button>
-              </div>
-            </Empty>
-          ) : (
-            <Empty title={t('Scene not found')}>
-              {t('It may have been deleted.')}
-              <div className="mt-4">
-                <Button onClick={() => navigate(`/novel/${novelId}/write/${allScenes[0].id}`)}>{t('Go to first scene')}</Button>
-              </div>
-            </Empty>
-          )}
+        <div className="relative min-h-0 flex-1">
+          <div ref={scrollRef} className="absolute inset-0 overflow-y-auto" id="editor-scroll">
+            {manuscript ? (
+              <ManuscriptView novelId={novelId} onWords={setLiveWords} />
+            ) : sceneId && current ? (
+              <SingleScene key={sceneId} outline={outline} sceneId={sceneId} onWords={(w) => setLiveWords({ sceneId, words: w })} />
+            ) : allScenes.length === 0 ? (
+              <Empty title={t('No scene yet')}>
+                <div className="mt-4">
+                  <Button
+                    variant="primary"
+                    onClick={async () => {
+                      try {
+                        await api.post('/api/chapters', { actId: outline.acts[0].id });
+                        await queryClient.refetchQueries({ queryKey: keys.outline(novelId) });
+                        const first = queryClient.getQueryData<Outline>(keys.outline(novelId))?.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes))[0];
+                        invalidateNovel(novelId);
+                        if (first) navigate(`/novel/${novelId}/write/${first.id}`);
+                      } catch (e) {
+                        toast.error(e);
+                      }
+                    }}
+                  >
+                    {t('Create chapter')}
+                  </Button>
+                </div>
+              </Empty>
+            ) : (
+              <Empty title={t('Scene not found')}>
+                {t('It may have been deleted.')}
+                <div className="mt-4">
+                  <Button onClick={() => navigate(`/novel/${novelId}/write/${allScenes[0].id}`)}>{t('Go to first scene')}</Button>
+                </div>
+              </Empty>
+            )}
+          </div>
+          <BeatRail scrollRef={scrollRef} />
         </div>
       </section>
       {/* Angeheftetes bleibt auch im Fokusmodus sichtbar */}

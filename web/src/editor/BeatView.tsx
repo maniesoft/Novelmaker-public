@@ -108,6 +108,16 @@ export function BeatView({ node, getPos, editor, deleteNode }: NodeViewProps) {
     if (ok) clear(genKey);
   };
 
+  /**
+   * Verwerfen oder neu generieren lässt den Ausgabebereich schrumpfen – wer unten geklickt hat, landete dann
+   * im Text weiter hinten. Deshalb den Beat wieder ins Bild holen (nur falls er oberhalb liegt).
+   */
+  const revealBeat = () =>
+    requestAnimationFrame(() => {
+      if (editor.isDestroyed) return;
+      editor.view.dom.querySelector<HTMLElement>(`[data-beat-id="${CSS.escape(beatId)}"]`)?.scrollIntoView({ block: 'nearest' });
+    });
+
   const streaming = gen?.status === 'streaming';
   const words = gen?.text ? gen.text.trim().split(/\s+/).length : 0;
 
@@ -165,12 +175,27 @@ export function BeatView({ node, getPos, editor, deleteNode }: NodeViewProps) {
             )}
             {!streaming && (
               <EstimateHover estimate={estimate} loading={estimating} onHover={refreshEstimate}>
-                <Button size="sm" icon={<RotateCcw className="size-3.5" />} onClick={generate}>
+                <Button
+                  size="sm"
+                  icon={<RotateCcw className="size-3.5" />}
+                  onClick={() => {
+                    generate();
+                    revealBeat();
+                  }}
+                >
                   {t('Regenerate')}
                 </Button>
               </EstimateHover>
             )}
-            <Button size="sm" variant="ghost" icon={<X className="size-3.5" />} onClick={() => clear(genKey)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<X className="size-3.5" />}
+              onClick={() => {
+                clear(genKey);
+                revealBeat();
+              }}
+            >
               {t('Discard')}
             </Button>
             <span className="ml-auto text-[11px] text-stone-400">{tn(words, '{n} word', '{n} words')}</span>

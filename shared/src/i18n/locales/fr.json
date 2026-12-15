@@ -313,6 +313,7 @@
   "Basics": "Informations de base",
   "Beat": "Beat",
   "Beat / instruction ({expr})": "Beat / instruction ({expr})",
+  "Beat {n} · click to jump": "Beat {n} · cliquez pour y aller",
   "Beat → prose": "Beat → prose",
   "Beat text, instruction, or chat message": "Texte du beat, instruction ou message de chat",
   "Beats": "beats",

@@ -381,6 +381,7 @@
   "Basics": "Основні дані",
   "Beat": "Біт",
   "Beat / instruction ({expr})": "Біт / інструкція ({expr})",
+  "Beat {n} · click to jump": "Біт {n} · клацніть, щоб перейти",
   "Beat → prose": "Біт → проза",
   "Beat text, instruction, or chat message": "Текст біта, інструкція або повідомлення чату",
   "Beats": "бітів",
