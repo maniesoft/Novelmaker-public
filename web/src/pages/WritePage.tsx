@@ -23,6 +23,7 @@ import { toast, useUi } from '../lib/store';
 import { SceneEditor } from '../editor/SceneEditor';
 import { BeatRail } from '../editor/BeatRail';
 import { ContinuePanel, RewritePanel, useContinue } from '../editor/RewritePanel';
+import { CodexCreatePanel } from '../editor/CodexCreatePanel';
 import { saveAllOrThrow, useActiveEditor, useSaveState } from '../editor/scope';
 import { OutlineTree, chapterLabel, sceneLabel, visibility } from './OutlineTree';
 import { SceneCodexStateChip, ScenePanel, ScenePovChip } from './ScenePanel';
@@ -144,6 +145,7 @@ export function WritePage({ manuscript }: { manuscript?: boolean }) {
       )}
       <RewritePanel />
       <ContinuePanel />
+      <CodexCreatePanel />
     </div>
   );
 }

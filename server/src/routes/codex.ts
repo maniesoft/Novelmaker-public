@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
-import { CodexMatcher, matchStateByScene, t, type CodexChangeTarget, type ModelRef, type PMDoc, type Snippet } from '@novelmaker/shared';
+import { CodexMatcher, matchStateByScene, t, type CodexChangeTarget, type CodexType, type ModelRef, type PMDoc, type Snippet } from '@novelmaker/shared';
 import type { AppContext } from '../app';
 import * as C from '../repo/codex';
 import { getOutline } from '../repo/novels';
 import { getAppSettings } from '../repo/settings';
 import { createBackup } from '../services/backup';
 import { insertCodexChange, loadCodexTimeline } from '../services/codexChanges';
-import { condenseCodexEntry, suggestCodexChanges } from '../services/codexSuggest';
+import { condenseCodexEntry, draftCodexEntry, suggestCodexChanges } from '../services/codexSuggest';
 import { loadActs } from '../services/promptdata';
 
 type P = { id: string };
@@ -26,6 +26,15 @@ export function registerCodexRoutes(app: FastifyInstance, { db }: AppContext) {
       if (!reply.raw.writableEnded) abort.abort();
     });
     return suggestCodexChanges(db, { sceneId: req.params.id, model: req.body?.model, content: req.body?.content }, abort.signal);
+  });
+  /** KI entwirft einen neuen Eintrag aus dem, was die Szene über einen Namen sagt (nichts wird gespeichert) */
+  app.post<{ Params: P; Body: { model: ModelRef; name: string; type?: CodexType; content?: PMDoc } }>('/api/scenes/:id/codex-draft', async (req, reply) => {
+    const abort = new AbortController();
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableEnded) abort.abort();
+    });
+    const b = req.body ?? ({} as Partial<typeof req.body>);
+    return draftCodexEntry(db, { sceneId: req.params.id, model: b.model!, name: b.name ?? '', type: b.type, content: b.content }, abort.signal);
   });
   /** Kodex-Änderung in eine (gespeicherte) Szene einfügen, hinter einen vorhandenen Block oder ans Ende */
   app.post<{ Params: P; Body: { afterId?: string | null; text: string; targets: CodexChangeTarget[] } }>('/api/scenes/:id/codex-changes', async (req) =>

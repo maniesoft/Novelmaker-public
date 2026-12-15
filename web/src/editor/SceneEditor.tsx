@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { BubbleMenu, EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
-import { Bold, Italic, Milestone, Minimize2, Maximize2, Pencil, PenLine, Pin, PinOff, Sparkles, SquareDashed, StickyNote, Wand2, Zap } from 'lucide-react';
+import { Bold, BookPlus, Italic, Milestone, Minimize2, Maximize2, Pencil, PenLine, Pin, PinOff, Sparkles, SquareDashed, StickyNote, Wand2, Zap } from 'lucide-react';
 import { CodexMatcher, codexTypeLabel, countWords, docToPlainText, novelLangCode, type CodexEntry, type PMDoc } from '@novelmaker/shared';
 import { useNovel } from '../lib/queries';
 import { resolveCodex, useCodexBase } from '../lib/codexState';
@@ -12,6 +12,7 @@ import { Badge, cn, IconButton } from '../components/ui';
 import { Beat, CodexChange, CodexHighlight, FocusBlock, Frame, frameStamp, HiddenNote, runSlashCommand, setCodexMatcher, setSlashIndex, SlashCommands, slashKey, type SlashCommandId } from './extensions';
 import { codexChangesBefore, registerLiveEditor, registerSaver, SceneSaver, SceneScopeContext, useActiveEditor } from './scope';
 import { useContinue, useRewrite } from './RewritePanel';
+import { MAX_CODEX_NAME, useCodexCreate } from './CodexCreatePanel';
 import { openCodexModal } from '../components/CodexModal';
 import { isPinned, togglePin, usePins } from '../lib/pins';
 import { t, tn } from '../lib/i18n';
@@ -117,7 +118,10 @@ export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, pla
 
 function SelectionMenu({ editor, sceneId, novelId }: { editor: Editor; sceneId: string; novelId: string }) {
   const open = useRewrite((s) => s.open);
-  const dialogOpen = useRewrite((s) => s.target !== null);
+  const openCodex = useCodexCreate((s) => s.open);
+  const rewriteOpen = useRewrite((s) => s.target !== null);
+  const codexOpen = useCodexCreate((s) => s.target !== null);
+  const dialogOpen = rewriteOpen || codexOpen;
   const tippyRef = useRef<{ hide: () => void } | null>(null);
   // Die Menü-Knöpfe lassen den Fokus im Editor, deshalb blendet TipTap das Menü beim Öffnen des
   // Umschreiben-Dialogs nicht von selbst aus – es läge sonst über dem Dialog.
@@ -130,6 +134,10 @@ function SelectionMenu({ editor, sceneId, novelId }: { editor: Editor; sceneId: 
     if (!text.trim()) return;
     open({ editor, sceneId, novelId, from, to, original: text, builtinKey: key });
   };
+  // Kurze Markierung (ein Name): als neuen Kodex-Eintrag anlegen
+  const { from, to } = editor.state.selection;
+  const selected = from < to ? editor.state.doc.textBetween(from, to, '\n') : '';
+  const asName = selected.trim().length > 0 && selected.trim().length <= MAX_CODEX_NAME && !selected.includes('\n') ? selected : null;
   return (
     <BubbleMenu
       editor={editor}
@@ -141,7 +149,7 @@ function SelectionMenu({ editor, sceneId, novelId }: { editor: Editor; sceneId: 
         },
       }}
       shouldShow={({ editor, from, to }) => {
-        if (from === to || !editor.isEditable || useRewrite.getState().target) return false;
+        if (from === to || !editor.isEditable || useRewrite.getState().target || useCodexCreate.getState().target) return false;
         const { $from } = editor.state.selection;
         for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'beat') return false;
         return editor.state.doc.textBetween(from, to).trim().length > 0;
@@ -167,6 +175,18 @@ function SelectionMenu({ editor, sceneId, novelId }: { editor: Editor; sceneId: 
         <MenuBtn icon={<PenLine className="size-3.5" />} onClick={() => run('custom-edit')}>
           {t('Instruction…')}
         </MenuBtn>
+        {asName && (
+          <>
+            <div className="mx-1 h-4 w-px bg-stone-200 dark:bg-stone-700" />
+            <MenuBtn
+              icon={<BookPlus className="size-3.5" />}
+              title={t('New codex entry with this name — the AI can fill it in from what the scene says')}
+              onClick={() => openCodex({ editor, sceneId, novelId, name: asName })}
+            >
+              {t('Codex')}
+            </MenuBtn>
+          </>
+        )}
         {!editor.isActive('frame') && (
           <>
             <div className="mx-1 h-4 w-px bg-stone-200 dark:bg-stone-700" />

@@ -289,6 +289,64 @@ describe('KI-Vorschläge für Kodex-Änderungen', () => {
   });
 });
 
+describe('Neuer Eintrag aus der Szene (KI-Entwurf)', () => {
+  it('Prompt mit Szenentext, bekannten Einträgen und den Feldnamen des Typs; Antwort wird gefiltert', async () => {
+    const { createServer } = await import('node:http');
+    let lastBody: any = null;
+    const answer = JSON.stringify({
+      description: 'Tobias ist Annas jüngerer Bruder und arbeitet als Fährmann.',
+      aliases: ['Tobi', 'Tobias'],
+      fields: [
+        { key: 'Beruf', value: 'Fährmann' },
+        { key: 'Lage', value: 'am Fluss' },
+      ],
+    });
+    const llm = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        lastBody = JSON.parse(body);
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: answer } }] })}\n\n`);
+        res.end('data: [DONE]\n\n');
+      });
+    });
+    await new Promise<void>((r) => llm.listen(0, '127.0.0.1', () => r()));
+    try {
+      const port = (llm.address() as { port: number }).port;
+      const prov = await api('POST', '/api/providers', { name: 'MockDraft', kind: 'custom', baseUrl: `http://127.0.0.1:${port}/v1` });
+      const n = await api('POST', '/api/novels', { title: 'Entwurf', language: 'German' });
+      await api('POST', `/api/novels/${n.id}/codex`, { name: 'Anna', fields: [{ key: 'Alter', value: '30' }, { key: 'Beruf', value: 'Ärztin' }] });
+      await api('POST', `/api/novels/${n.id}/codex`, { name: 'Ben', fields: [{ key: 'Beruf', value: 'Koch' }] });
+      await api('POST', `/api/novels/${n.id}/codex`, { name: 'Fährhaus', type: 'location', fields: [{ key: 'Lage', value: 'am Fluss' }] });
+      const s = (await api<Outline>('GET', `/api/novels/${n.id}/outline`)).acts[0].chapters[0].scenes[0].id;
+      const content = doc(para('Tobi wartete am Steg. „Du bist spät“, sagte Tobias zu Anna, seiner großen Schwester.'));
+      const r = await api('POST', `/api/scenes/${s}/codex-draft`, { model: { providerId: prov.id, modelId: 'mock/json' }, name: ' Tobias ', type: 'character', content });
+      expect(r).toMatchObject({
+        description: 'Tobias ist Annas jüngerer Bruder und arbeitet als Fährmann.',
+        aliases: ['Tobi'],
+        fields: [{ key: 'Beruf', value: 'Fährmann' }],
+      });
+      const prompt = lastBody.messages.map((m: any) => m.content).join('\n');
+      expect(prompt).toContain('sagte Tobias zu Anna');
+      expect(prompt).toContain('- Anna (character)');
+      expect(prompt).not.toContain('- Ben (character)'); // kommt in der Szene nicht vor
+      expect(prompt).toContain('these fields, only where the scene tells something about them: Beruf, Alter.'); // häufigste zuerst, nur Figuren
+      expect(prompt).toContain('a new codex entry for "Tobias" (type: character)');
+      expect(prompt).toContain('in German');
+      const logs = await api('GET', '/api/logs?limit=5');
+      expect(logs[0].kind).toBe('codex-draft');
+      // ohne Name oder ohne Szenentext: Fehler
+      const noName = await app.inject({ method: 'POST', url: `/api/scenes/${s}/codex-draft`, payload: { model: { providerId: prov.id, modelId: 'x' }, name: '  ', content } });
+      expect(noName.statusCode).toBe(400);
+      const noText = await app.inject({ method: 'POST', url: `/api/scenes/${s}/codex-draft`, payload: { model: { providerId: prov.id, modelId: 'x' }, name: 'Tobias', content: doc() } });
+      expect(noText.statusCode).toBe(400);
+    } finally {
+      llm.close();
+    }
+  });
+});
+
 describe('Verdichten und Einfügen', () => {
   it('fügt eine Kodex-Änderung hinter einen Block bzw. ans Ende ein (mit Version) und verdichtet per KI', async () => {
     const { createServer } = await import('node:http');

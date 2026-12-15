@@ -1,15 +1,20 @@
 // KI schlägt Kodex-Änderungen für eine Szene vor (werden nie automatisch übernommen).
 import {
+  CODEX_TYPES,
   CodexMatcher,
   docToPlainText,
   effectiveCodex,
   extractCodexChanges,
   isDoc,
+  parseCodexDraft,
   parseCodexSuggestions,
   resolveCodexAt,
   t,
+  type CodexDraft,
   type CodexEntry,
+  type CodexField,
   type CodexSuggestion,
+  type CodexType,
   type ModelRef,
   type PMDoc,
   type RenderedMessage,
@@ -149,6 +154,105 @@ export async function suggestCodexChanges(db: DB, req: SuggestRequest, signal: A
   const parsed = parseCodexSuggestions(res.text, prompt.ids);
   if (!parsed.ok) throw new HttpError(502, t('The model’s answer couldn’t be read (no JSON). Try again or choose another model.'));
   return { suggestions: parsed.suggestions.slice(0, MAX_SUGGESTIONS), cost: res.cost, logId: res.logId };
+}
+
+// ---------------------------------------------------------------- Neuer Eintrag aus der Szene
+
+export interface DraftRequest {
+  sceneId: string;
+  model: ModelRef;
+  /** Name des neuen Eintrags (meist das im Text markierte Wort) */
+  name: string;
+  type?: CodexType;
+  /** aktueller Inhalt aus dem Editor (auch ungespeichert); sonst der gespeicherte */
+  content?: PMDoc;
+}
+
+/** Höchstzahl an Feldnamen, die der KI zur Auswahl gegeben werden */
+const MAX_DRAFT_FIELDS = 25;
+
+/** Prompt bauen: Szenentext, bekannte Einträge der Szene (nur Namen), Feldnamen, die der Kodex für diesen Typ schon nutzt. */
+export function buildDraftPrompt(db: DB, req: Omit<DraftRequest, 'model'>): { messages: RenderedMessage[]; fields: Pick<CodexField, 'key' | 'list'>[]; novelId: string; name: string } {
+  const name = (req.name ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) throw new HttpError(400, t('Please enter a name.'));
+  const novelId = novelIdOfScene(db, req.sceneId);
+  const novel = getNovel(db, novelId);
+  const scene = getScene(db, req.sceneId);
+  const content = req.content && isDoc(req.content) ? req.content : scene.content;
+  const sceneText = docToPlainText(content).trim();
+  if (!sceneText) throw new HttpError(400, t('The scene has no text yet.'));
+  const type: CodexType = CODEX_TYPES.some((c) => c.value === req.type) ? req.type! : 'character';
+  const { entries } = effectiveCodex(listCodexForNovel(db, novelId));
+
+  // Feldnamen, die Einträge desselben Typs schon haben (häufigste zuerst) – so passt der neue Eintrag zum Rest
+  const listFields = !!novel.settings.codexListFields;
+  const keyStats = new Map<string, { key: string; list: boolean; n: number }>();
+  for (const e of entries) {
+    if (e.type !== type) continue;
+    for (const f of e.fields) {
+      const key = f.key.trim();
+      if (!key) continue;
+      const k = key.toLocaleLowerCase();
+      const s = keyStats.get(k) ?? { key, list: false, n: 0 };
+      s.n++;
+      s.list ||= listFields && !!f.list;
+      keyStats.set(k, s);
+    }
+  }
+  const fields = [...keyStats.values()]
+    .sort((a, b) => b.n - a.n)
+    .slice(0, MAX_DRAFT_FIELDS)
+    .map((s) => ({ key: s.key, ...(s.list ? { list: true } : {}) }));
+
+  // andere Einträge, die in der Szene vorkommen: nur Namen, damit Beziehungen stimmig benannt werden
+  const known = [...new CodexMatcher(entries).mentionedIds(sceneText)]
+    .map((id) => entries.find((e) => e.id === id))
+    .filter((e): e is CodexEntry => !!e && e.name.trim().toLocaleLowerCase() !== name.toLocaleLowerCase())
+    .slice(0, 40)
+    .map((e) => `- ${e.name} (${e.type})`);
+
+  const language = novel.language?.trim() || 'the language of the scene';
+  const q = JSON.stringify(name);
+  const system = 'You maintain the codex (story bible) of a novel. You write codex entries from what the manuscript says, without inventing anything. You answer with JSON only.';
+  const user = [
+    '<scene>',
+    sceneText,
+    '</scene>',
+    '',
+    ...(known.length ? ['Other codex entries that appear in this scene:', ...known, ''] : []),
+    `Task: Write a new codex entry for ${q} (type: ${type}), using only what this scene says or clearly implies about ${q}.`,
+    `- "description": in ${language}, a concise reference text on who or what ${q} is: role, relationships to other characters, lasting traits (appearance, personality, abilities, background, way of speaking). One to six sentences, depending on how much the scene reveals. Write it in the present tense as a codex entry, not as a retelling of the scene.`,
+    '  Leave out passing states (mood, what they happen to be wearing, where they are right now) and the events of the scene, unless they matter for later scenes (e.g. a lasting injury, a new alliance, a secret they now know).',
+    `- "aliases": other names the scene uses for this same ${type} (nicknames, full name, surname, titles such as "Herr Krämer"). Not ${q} itself, no pronouns and no generic descriptions ("the boy"). Empty if there are none.`,
+    fields.length
+      ? `- "fields": values for these fields, only where the scene tells something about them: ${fields.map((f) => `${f.key}${f.list ? ' (list, comma-separated)' : ''}`).join(', ')}. Use exactly these field names; leave out fields the scene says nothing about.`
+      : '- "fields": always an empty list.',
+    `If the scene reveals little about ${q}, keep the description short; do not pad it or guess.`,
+    '',
+    'Reply with JSON only, without commentary:',
+    '{"description":"…","aliases":["…"],"fields":[{"key":"…","value":"…"}]}',
+  ].join('\n');
+  return { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], fields, novelId, name };
+}
+
+export async function draftCodexEntry(db: DB, req: DraftRequest, signal: AbortSignal): Promise<CodexDraft & { cost: number | null }> {
+  const provider = providerFor(db, req.model);
+  const prompt = buildDraftPrompt(db, req);
+  const { params } = buildParams(db, req.model, null);
+  const res = await runGeneration({
+    db,
+    provider,
+    modelId: req.model.modelId,
+    messages: prompt.messages,
+    params,
+    log: { novelId: prompt.novelId, promptId: null, promptName: t('Codex entry from the scene'), kind: 'codex-draft' },
+    signal,
+  });
+  if (res.status === 'aborted') throw new HttpError(499, t('Canceled.'));
+  if (res.status === 'error') throw new HttpError(502, res.error ?? t('The model didn’t answer.'));
+  const draft = parseCodexDraft(res.text, { name: prompt.name, fields: prompt.fields });
+  if (!draft) throw new HttpError(502, t('The model’s answer couldn’t be read (no JSON). Try again or choose another model.'));
+  return { ...draft, cost: res.cost };
 }
 
 /** Aufgelöste Beschreibung eines Eintrags zu einem stimmigen, knappen Text zusammenfassen (für einen Ersetzen-Block). */

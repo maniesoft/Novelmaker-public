@@ -10,6 +10,7 @@ import {
   extractCodexChanges,
   findQuote,
   nodesToHtml,
+  parseCodexDraft,
   parseCodexSuggestions,
   resolveCodexAt,
   type CodexChangeBlock,
@@ -209,6 +210,36 @@ describe('KI-Vorschläge einlesen', () => {
     expect(findQuote(paras, '"Nimm ihn", sagte sie')).toBe(1);
     expect(findQuote(paras, 'steckte ihr den Ring nicht an')).toBe(-1);
     expect(findQuote(paras, null)).toBe(-1);
+  });
+});
+
+describe('KI-Entwurf für einen neuen Eintrag einlesen', () => {
+  const fields = [{ key: 'Alter' }, { key: 'Fähigkeiten', list: true }];
+
+  it('nimmt Beschreibung, Aliase ohne den Namen und nur erlaubte Felder (in deren Schreibweise)', () => {
+    const raw = `Gern:
+\`\`\`json
+{"description":"Tobias ist Annas jüngerer Bruder.","aliases":["Tobi","tobias","„Herr Krämer“","Tobi",""],
+ "fields":[{"key":"alter","value":"16"},{"key":"Fähigkeiten","value":["Schwimmen","Lügen"]},{"key":"Haarfarbe","value":"blond"},{"key":"Alter","value":"17"}]}
+\`\`\``;
+    expect(parseCodexDraft(raw, { name: 'Tobias', fields })).toEqual({
+      description: 'Tobias ist Annas jüngerer Bruder.',
+      aliases: ['Tobi', 'Herr Krämer'],
+      fields: [
+        { key: 'Alter', value: '16' },
+        { key: 'Fähigkeiten', value: 'Schwimmen, Lügen', list: true },
+      ],
+    });
+  });
+
+  it('Felder auch als Objekt, Aliase als Text; ohne JSON-Objekt: null', () => {
+    expect(parseCodexDraft('{"description":"","aliases":"Tobi, Toby","fields":{"Alter":16}}', { name: 'Tobias', fields })).toEqual({
+      description: '',
+      aliases: ['Tobi', 'Toby'],
+      fields: [{ key: 'Alter', value: '16' }],
+    });
+    expect(parseCodexDraft('Über Tobias steht nichts in der Szene.', { name: 'Tobias', fields })).toBeNull();
+    expect(parseCodexDraft('{"description":"x","fields":[{"key":"Alter","value":"3"}]}', { name: 'X', fields: [] })!.fields).toEqual([]);
   });
 });
 

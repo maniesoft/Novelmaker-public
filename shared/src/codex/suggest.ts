@@ -1,5 +1,5 @@
 // KI-Vorschläge für Kodex-Änderungen: Antwort des Modells einlesen und gegen den Kodex prüfen.
-import type { CodexChangeMode, CodexChangeTarget, CodexEntry } from '../types';
+import type { CodexChangeMode, CodexChangeTarget, CodexEntry, CodexField } from '../types';
 import { changeFieldKey, fieldTarget } from './changes';
 
 export interface CodexSuggestion {
@@ -97,6 +97,53 @@ export function parseCodexSuggestions(raw: string, ids: Map<string, SuggestEntry
     out.push({ text, after, targets });
   }
   return { suggestions: out, ok: true };
+}
+
+/** Entwurf eines neuen Kodex-Eintrags, den die KI aus dem Szenentext geschrieben hat. */
+export interface CodexDraft {
+  description: string;
+  aliases: string[];
+  fields: CodexField[];
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+
+/**
+ * Entwurf aus der Antwort lesen. Aliase ohne den Namen selbst und ohne Doppelte;
+ * Felder nur mit den erlaubten Namen (in deren Schreibweise, Listenfeld wie vorgegeben). null = kein JSON-Objekt.
+ */
+export function parseCodexDraft(raw: string, opts: { name: string; fields: Pick<CodexField, 'key' | 'list'>[] }): CodexDraft | null {
+  let data = extractJson(raw);
+  if (Array.isArray(data)) data = data[0];
+  if (!data || typeof data !== 'object') return null;
+  const r = data as Record<string, unknown>;
+  const description = str(r.description).slice(0, 4000);
+
+  const seen = new Set([norm(opts.name)]);
+  const aliases: string[] = [];
+  const rawAliases = Array.isArray(r.aliases) ? r.aliases : typeof r.aliases === 'string' ? r.aliases.split(',') : [];
+  for (const a of rawAliases) {
+    const v = str(a).replace(/^["„“”'‚‘’«»]+|["„“”'‚‘’«»]+$/g, '').trim();
+    if (!v || v.length > 80 || seen.has(norm(v))) continue;
+    seen.add(norm(v));
+    aliases.push(v);
+    if (aliases.length >= 10) break;
+  }
+
+  const allowed = new Map(opts.fields.filter((f) => f.key.trim()).map((f) => [norm(f.key), f]));
+  const pairs: [unknown, unknown][] = Array.isArray(r.fields)
+    ? r.fields.map((f) => (f && typeof f === 'object' ? [(f as Record<string, unknown>).key, (f as Record<string, unknown>).value] : [null, null]))
+    : r.fields && typeof r.fields === 'object'
+      ? Object.entries(r.fields)
+      : [];
+  const fields: CodexField[] = [];
+  for (const [k, v] of pairs) {
+    const def = allowed.get(norm(str(k)));
+    const value = (Array.isArray(v) ? v.map(str).filter(Boolean).join(', ') : str(v)).slice(0, 1000);
+    if (!def || !value || fields.some((f) => f.key === def.key.trim())) continue;
+    fields.push({ key: def.key.trim(), value, ...(def.list ? { list: true } : {}) });
+  }
+  return { description, aliases, fields };
 }
 
 /** Absatz finden, der das Zitat enthält (Anführungszeichen, Striche und Leerraum vereinheitlicht). */
