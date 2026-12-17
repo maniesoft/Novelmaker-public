@@ -9,7 +9,23 @@ import { useNovel } from '../lib/queries';
 import { resolveCodex, useCodexBase } from '../lib/codexState';
 import { toast, useUi } from '../lib/store';
 import { Badge, cn, IconButton } from '../components/ui';
-import { Beat, CodexChange, CodexHighlight, FocusBlock, Frame, frameStamp, HiddenNote, runSlashCommand, setCodexMatcher, setSlashIndex, SlashCommands, slashKey, type SlashCommandId } from './extensions';
+import {
+  Beat,
+  CodexChange,
+  CodexHighlight,
+  FocusBlock,
+  Frame,
+  frameStamp,
+  HiddenNote,
+  ManuscriptSelection,
+  runSlashCommand,
+  setCodexMatcher,
+  setSlashIndex,
+  SlashCommands,
+  slashKey,
+  type SlashCommandId,
+} from './extensions';
+import { manuscriptText } from './selection';
 import { codexChangesBefore, registerLiveEditor, registerSaver, SceneSaver, SceneScopeContext, useActiveEditor } from './scope';
 import { useContinue, useRewrite } from './RewritePanel';
 import { MAX_CODEX_NAME, useCodexCreate } from './CodexCreatePanel';
@@ -60,6 +76,7 @@ export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, pla
         Frame,
         CodexHighlight,
         FocusBlock,
+        ManuscriptSelection,
         SlashCommands.configure({
           onContinue: (ed) => useContinue.getState().open({ editor: ed, sceneId, novelId, pos: ed.state.selection.to }),
         }),
@@ -130,13 +147,14 @@ function SelectionMenu({ editor, sceneId, novelId }: { editor: Editor; sceneId: 
   }, [dialogOpen]);
   const run = (key: string) => {
     const { from, to } = editor.state.selection;
-    const text = editor.state.doc.textBetween(from, to, '\n\n');
+    // Beats, Notizen und Kodex-Änderungen in der Markierung gehen nicht an die KI
+    const text = manuscriptText(editor.state.doc, from, to);
     if (!text.trim()) return;
     open({ editor, sceneId, novelId, from, to, original: text, builtinKey: key });
   };
   // Kurze Markierung (ein Name): als neuen Kodex-Eintrag anlegen
   const { from, to } = editor.state.selection;
-  const selected = from < to ? editor.state.doc.textBetween(from, to, '\n') : '';
+  const selected = from < to ? manuscriptText(editor.state.doc, from, to, '\n') : '';
   const asName = selected.trim().length > 0 && selected.trim().length <= MAX_CODEX_NAME && !selected.includes('\n') ? selected : null;
   return (
     <BubbleMenu
@@ -152,7 +170,7 @@ function SelectionMenu({ editor, sceneId, novelId }: { editor: Editor; sceneId: 
         if (from === to || !editor.isEditable || useRewrite.getState().target || useCodexCreate.getState().target) return false;
         const { $from } = editor.state.selection;
         for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'beat') return false;
-        return editor.state.doc.textBetween(from, to).trim().length > 0;
+        return manuscriptText(editor.state.doc, from, to).trim().length > 0;
       }}
     >
       <div className="flex items-center gap-0.5 rounded-lg border border-stone-200 bg-white p-1 font-sans shadow-lg dark:border-stone-700 dark:bg-stone-900">

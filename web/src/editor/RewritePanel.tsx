@@ -26,6 +26,7 @@ import { toast, useGen } from '../lib/store';
 import { frameStamp } from './extensions';
 import { t } from '../lib/i18n';
 import { beatsAfterPos, codexChangesBefore, fullText, insertGeneratedAt, snapshotBeforeAI, stashInFrame, textAfterPos, textBeforePos } from './scope';
+import { deleteParts, manuscriptParts, manuscriptText } from './selection';
 
 // ---------------------------------------------------------------- Umschreiben / Kürzen / Erweitern
 
@@ -100,7 +101,7 @@ function RewriteInner({ target, onClose }: { target: RewriteTarget; onClose: () 
     const ed = target.editor;
     if (!gen?.text.trim() || ed.isDestroyed) return;
     let { from, to } = target;
-    const current = ed.state.doc.textBetween(from, to, '\n\n');
+    const current = manuscriptText(ed.state.doc, from, to);
     if (current !== target.original) {
       // Dokument hat sich geändert: Originaltext suchen
       let found = -1;
@@ -117,9 +118,16 @@ function RewriteInner({ target, onClose }: { target: RewriteTarget; onClose: () 
     await snapshotBeforeAI(ed, target.sceneId);
     const nodes = textToNodes(gen.text);
     const singlePara = nodes.length === 1 && !target.original.includes('\n');
+    // Beats, Notizen und Kodex-Änderungen in der Markierung bleiben stehen: der neue Text kommt an die Stelle
+    // des ersten markierten Textteils, die übrigen Teile fallen weg
+    const [first = { from, to }, ...rest] = manuscriptParts(ed.state.doc, from, to);
     ed.chain()
       .focus()
-      .insertContentAt({ from, to }, singlePara ? (nodes[0].content ?? []) : nodes)
+      .command(({ tr }) => {
+        deleteParts(tr, rest);
+        return true;
+      })
+      .insertContentAt(first, singlePara ? (nodes[0].content ?? []) : nodes)
       .run();
     clear(genKey);
     onClose();

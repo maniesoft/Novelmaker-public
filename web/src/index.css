@@ -116,6 +116,11 @@ body {
 .beat-static-ai-hidden {
   @apply border-dashed;
 }
+/* Beats, Notizen und Kodex-Änderungen in einer Markierung gehören nicht dazu (Kopieren, KI-Befehle): nicht hervorheben */
+.outside-selection::selection,
+.outside-selection *::selection {
+  background: transparent;
+}
 .beat-static-label {
   @apply mr-2 rounded bg-amber-200 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-900 dark:bg-amber-800 dark:text-amber-100;
 }

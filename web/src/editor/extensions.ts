@@ -2,13 +2,14 @@ import { Extension, mergeAttributes, Node, type Editor } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { findWrapping } from '@tiptap/pm/transform';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { makeId, type CodexMatcher } from '@novelmaker/shared';
 import { BeatView } from './BeatView';
 import { CodexChangeView } from './CodexChangeView';
 import { FrameView } from './FrameView';
 import { NoteView } from './NoteView';
+import { asidesIn, deleteManuscript, leafText, manuscriptText, withoutAsides } from './selection';
 import { locale, N_, t } from '../lib/i18n';
 
 declare module '@tiptap/core' {
@@ -563,6 +564,59 @@ export const SlashCommands = Extension.create<SlashOptions>({
             if (m?.type === 'move') index = (index + m.delta + items.length) % items.length;
             if (m?.type === 'select') index = m.index;
             return { active: { ...match, items, index: Math.max(0, Math.min(index, items.length - 1)) }, dismissed: null };
+          },
+        },
+      }),
+    ];
+  },
+});
+
+// ---------------------------------------------------------------- Markierung: nur Manuskript-Text
+
+/**
+ * Kopieren und Ausschneiden ohne Beats, Notizen und Kodex-Änderungen, die in der Markierung liegen. Beim Ausschneiden
+ * bleiben sie im Text stehen. Sind nur solche Blöcke markiert (z. B. ein Beat zum Duplizieren), wie gewohnt.
+ */
+function copyManuscript(view: EditorView, event: ClipboardEvent, cut: boolean): boolean {
+  const data = event.clipboardData;
+  const { state } = view;
+  const { from, to, empty } = state.selection;
+  if (empty || !data || (cut && !view.editable) || !asidesIn(state.doc, from, to).length) return false;
+  const text = manuscriptText(state.doc, from, to, '\n\n', leafText);
+  if (!text.trim()) return false;
+  const { dom } = view.serializeForClipboard(withoutAsides(state.selection.content()));
+  event.preventDefault();
+  data.clearData();
+  data.setData('text/html', dom.innerHTML);
+  data.setData('text/plain', text);
+  if (cut) {
+    const tr = deleteManuscript(state.tr, from, to);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(from))));
+    view.dispatch(tr.scrollIntoView().setMeta('uiEvent', 'cut'));
+  }
+  return true;
+}
+
+export const ManuscriptSelection = Extension.create({
+  name: 'manuscriptSelection',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            copy: (view, event) => copyManuscript(view, event, false),
+            cut: (view, event) => copyManuscript(view, event, true),
+          },
+          // Beats usw. in der Markierung nicht als markiert zeigen – sie gehören nicht dazu
+          decorations: (state) => {
+            const { from, to, empty } = state.selection;
+            if (empty) return null;
+            const asides = asidesIn(state.doc, from, to);
+            if (!asides.length || !manuscriptText(state.doc, from, to).trim()) return null;
+            return DecorationSet.create(
+              state.doc,
+              asides.map(({ node, pos }) => Decoration.node(pos, pos + node.nodeSize, { class: 'outside-selection' })),
+            );
           },
         },
       }),
