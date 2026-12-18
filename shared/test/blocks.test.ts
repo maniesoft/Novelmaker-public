@@ -109,6 +109,23 @@ describe('Baustein-Prompts', () => {
     expect(one).not.toContain('Maria kommt zurück.');
   });
 
+  it('verbotene Wörter: Aliase als Liste, Beschreibung als Regeln, der eigene Name zählt nicht', () => {
+    const spec = newBlockSpec('text-replacement');
+    spec.blocks.bannedWords = { on: true, entry: 'AI-isms' };
+    const base = testData();
+    const ai = base.codex.find((e) => e.name === 'AI-isms')!;
+    const withRules = { ...ai, aliases: ['AI-isms', ...ai.aliases], description: '  Keine Gedankenstriche.\n- Kein Nominalstil  ' };
+    const { compiled, result } = render(spec, 'text-replacement', { codex: base.codex.map((e) => (e === ai ? withRules : e)) });
+    expect(compiled.warnings).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    const system = result.messages[0].content;
+    expect(system).toContain('Vermeide unbedingt diese Wörter und Wendungen: irgendwie, Gänsehaut, ein Schauer lief');
+    expect(system).toContain('Vermeide unbedingt, was hier beschrieben ist:\n<vermeiden>\nKeine Gedankenstriche.\n- Kein Nominalstil\n</vermeiden>');
+    // nur der eigene Name als Alias, keine Beschreibung → nichts
+    const bare = render(spec, 'text-replacement', { codex: base.codex.map((e) => (e === ai ? { ...ai, aliases: ['AI-isms'] } : e)) });
+    expect(bare.result.messages[0].content).not.toContain('Vermeide');
+  });
+
   it('Typwechsel: neu passende Bausteine bekommen Standardwerte', () => {
     const spec = retypeSpec(newBlockSpec('workshop-chat'), 'workshop-chat', 'text-replacement');
     expect(spec.blocks.selection?.on).toBe(true);

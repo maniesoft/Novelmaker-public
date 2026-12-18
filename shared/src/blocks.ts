@@ -111,7 +111,7 @@ export const BLOCK_DEFS: BlockDef[] = [
   {
     kind: 'bannedWords',
     label: N_('Banned words from the Codex'),
-    hint: N_('This codex entry’s aliases are treated as a list of words and phrases the AI should avoid (e.g. an “AI-isms” entry with inclusion “never”).'),
+    hint: N_('The AI gets this codex entry’s aliases as a list of words and phrases to avoid, and its description as further rules (e.g. an “AI-isms” entry with inclusion “never”).'),
     group: 'instructions',
     types: [BEAT, CONT, EDIT, CHAT],
     params: ['entry'],
@@ -413,7 +413,12 @@ export function compileBlockPrompt(spec: BlockPromptSpec, type: PromptType, lang
   if (banned) {
     const entry = banned.entry?.trim();
     if (!entry) warnings.push(t('“Banned words”: no codex entry specified.'));
-    else instructions.push(`{#if codex.aliases(${quote(entry)})}\n${F.avoid} {codex.aliases(${quote(entry)})}\n{#endif}`);
+    else {
+      // Aliase: Liste verbotener Wörter; Beschreibung: Regeln dazu (z. B. Stilmerkmale, die nach KI klingen)
+      const e = quote(entry);
+      instructions.push(`{#if codex.aliases(${e})}\n${F.avoid} {codex.aliases(${e})}\n{#endif}`);
+      instructions.push(`{#if trim(codex.description(${e}))}\n${F.avoidRules}\n${tag(F.tagAvoid, `{trim(codex.description(${e}))}`)}\n{#endif}`);
+    }
   }
 
   // --- Kontext

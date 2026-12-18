@@ -40,6 +40,9 @@ export interface Framing {
   instructions: string;
   tagInstructions: string;
   avoid: string;
+  /** Beschreibung des Verbots-Eintrags: Regeln, was zu vermeiden ist */
+  avoidRules: string;
+  tagAvoid: string;
   novel: { tag: string; title: string; author: string; language: string; tense: string; series: string; volume: string; blurb: string };
   codex: string;
   tagCodex: string;
@@ -83,6 +86,8 @@ export const FRAMING: L<Framing> = {
     instructions: 'Zusätzliche Anweisungen des Autors:',
     tagInstructions: 'zusatzanweisungen',
     avoid: 'Vermeide unbedingt diese Wörter und Wendungen:',
+    avoidRules: 'Vermeide unbedingt, was hier beschrieben ist:',
+    tagAvoid: 'vermeiden',
     novel: { tag: 'roman', title: 'Titel', author: 'Autor', language: 'Sprache', tense: 'Zeitform', series: 'Serie', volume: 'Band', blurb: 'Klappentext' },
     codex: 'Berücksichtige dieses Glossar (Figuren, Orte, Gegenstände, Hintergründe):',
     tagCodex: 'kodex',
@@ -119,6 +124,8 @@ export const FRAMING: L<Framing> = {
     instructions: 'Additional instructions from the author:',
     tagInstructions: 'additionalInstructions',
     avoid: 'Strictly avoid these words and phrases:',
+    avoidRules: 'Strictly avoid what is described here:',
+    tagAvoid: 'avoid',
     novel: { tag: 'novel', title: 'Title', author: 'Author', language: 'Language', tense: 'Tense', series: 'Series', volume: 'volume', blurb: 'Blurb' },
     codex: 'Take this glossary into account (characters, locations, objects, background):',
     tagCodex: 'codex',
@@ -155,6 +162,8 @@ export const FRAMING: L<Framing> = {
     instructions: 'Instrucciones adicionales del autor:',
     tagInstructions: 'additionalInstructions',
     avoid: 'Evita a toda costa estas palabras y expresiones:',
+    avoidRules: 'Evita a toda costa lo que se describe aquí:',
+    tagAvoid: 'avoid',
     novel: { tag: 'novel', title: 'Título', author: 'Autor', language: 'Idioma', tense: 'Tiempo verbal', series: 'Serie', volume: 'volumen', blurb: 'Sinopsis' },
     codex: 'Ten en cuenta este glosario (personajes, lugares, objetos, trasfondo):',
     tagCodex: 'codex',
@@ -191,6 +200,8 @@ export const FRAMING: L<Framing> = {
     instructions: 'Додаткові вказівки автора:',
     tagInstructions: 'additionalInstructions',
     avoid: 'Обов’язково уникай цих слів і зворотів:',
+    avoidRules: 'Обов’язково уникай того, що описано тут:',
+    tagAvoid: 'avoid',
     novel: { tag: 'novel', title: 'Назва', author: 'Автор', language: 'Мова', tense: 'Час оповіді', series: 'Серія', volume: 'том', blurb: 'Анотація' },
     codex: 'Врахуй цей глосарій (персонажі, місця, предмети, передісторія):',
     tagCodex: 'codex',
@@ -227,6 +238,8 @@ export const FRAMING: L<Framing> = {
     instructions: 'Istruzioni aggiuntive dell’autore:',
     tagInstructions: 'additionalInstructions',
     avoid: 'Evita assolutamente queste parole ed espressioni:',
+    avoidRules: 'Evita assolutamente ciò che è descritto qui:',
+    tagAvoid: 'avoid',
     novel: { tag: 'novel', title: 'Titolo', author: 'Autore', language: 'Lingua', tense: 'Tempo verbale', series: 'Serie', volume: 'volume', blurb: 'Quarta di copertina' },
     codex: 'Tieni conto di questo glossario (personaggi, luoghi, oggetti, retroscena):',
     tagCodex: 'codex',
@@ -263,6 +276,8 @@ export const FRAMING: L<Framing> = {
     instructions: 'Instructions supplémentaires de l’auteur :',
     tagInstructions: 'additionalInstructions',
     avoid: 'Évite absolument ces mots et tournures :',
+    avoidRules: 'Évite absolument ce qui est décrit ici :',
+    tagAvoid: 'avoid',
     novel: { tag: 'novel', title: 'Titre', author: 'Auteur', language: 'Langue', tense: 'Temps du récit', series: 'Série', volume: 'tome', blurb: 'Quatrième de couverture' },
     codex: 'Tiens compte de ce glossaire (personnages, lieux, objets, univers) :',
     tagCodex: 'codex',

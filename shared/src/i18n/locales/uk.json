@@ -1473,7 +1473,7 @@
   "Third person limited": "3-тя особа, персональний оповідач",
   "Third person omniscient": "3-тя особа, всезнаючий оповідач",
   "This can’t be undone. Earlier versions are kept in the automatic backups (Settings).": "Цю дію неможливо скасувати. Старіші стани зберігаються в автоматичних резервних копіях (Налаштування).",
-  "This codex entry’s aliases are treated as a list of words and phrases the AI should avoid (e.g. an “AI-isms” entry with inclusion “never”).": "Псевдоніми цього запису кодексу вважаються списком слів і зворотів, яких ШІ має уникати (напр. запис «AI-isms» із включенням «ніколи»).",
+  "The AI gets this codex entry’s aliases as a list of words and phrases to avoid, and its description as further rules (e.g. an “AI-isms” entry with inclusion “never”).": "ШІ отримує псевдоніми цього запису кодексу як список слів і зворотів, яких слід уникати, а його опис – як додаткові правила (напр. запис «AI-isms» із включенням «ніколи»).",
   "This file contains “{found}”, not “{expected}”.": "Цей файл містить «{found}», а не «{expected}».",
   "This folder already contains a database with {count}{titles}, last modified {date}.": "У цій папці вже є база даних: {count}{titles}, востаннє змінена {date}.",
   "This folder already contains a database with {count}{titles}.": "У цій папці вже є база даних: {count}{titles}.",

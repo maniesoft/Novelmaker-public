@@ -1361,7 +1361,7 @@
   "Third person limited": "3. Person, personal",
   "Third person omniscient": "3. Person, auktorial",
   "This can’t be undone. Earlier versions are kept in the automatic backups (Settings).": "Das lässt sich nicht rückgängig machen. Ältere Stände liegen in den automatischen Sicherungen (Einstellungen).",
-  "This codex entry’s aliases are treated as a list of words and phrases the AI should avoid (e.g. an “AI-isms” entry with inclusion “never”).": "Die Aliase dieses Kodex-Eintrags gelten als Liste von Wörtern und Wendungen, die die KI vermeiden soll (z. B. ein Eintrag „AI-isms“ mit Einbindung „nie“).",
+  "The AI gets this codex entry’s aliases as a list of words and phrases to avoid, and its description as further rules (e.g. an “AI-isms” entry with inclusion “never”).": "Die KI bekommt die Aliase dieses Kodex-Eintrags als Liste von Wörtern und Wendungen, die sie vermeiden soll, und seine Beschreibung als weitere Regeln (z. B. ein Eintrag „AI-isms“ mit Einbindung „nie“).",
   "This file contains “{found}”, not “{expected}”.": "Diese Datei enthält „{found}“, nicht „{expected}“.",
   "This folder already contains a database with {count}{titles}, last modified {date}.": "In diesem Ordner liegt schon eine Datenbank mit {count}{titles}, zuletzt geändert {date}.",
   "This folder already contains a database with {count}{titles}.": "In diesem Ordner liegt schon eine Datenbank mit {count}{titles}.",

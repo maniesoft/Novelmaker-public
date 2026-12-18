@@ -548,7 +548,11 @@ export const FUNCTIONS: FnDef[] = [
     name: 'codex.aliases',
     sig: 'codex.aliases(name)',
     doc: N_('An entry’s aliases as a list (e.g. banned words)'),
-    impl: (env, a) => env.findCodex(a[0])?.aliases.filter(Boolean) ?? [],
+    impl: (env, a) => {
+      const e = env.findCodex(a[0]);
+      // Der eigene Name als Alias ist kein verbotenes Wort
+      return e?.aliases.filter((x) => x.trim() && x.trim().toLowerCase() !== e.name.trim().toLowerCase()) ?? [];
+    },
   },
   { group: N_('Codex'), name: 'codex.name', sig: 'codex.name(entry)', doc: N_('Name of an entry'), impl: (env, a) => env.findCodex(a[0])?.name ?? '' },
   {
