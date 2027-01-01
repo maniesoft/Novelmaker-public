@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beatTexts, countWords, docToHtml, docToMarkdown, docToPlainText, frameNode, type PMDoc } from '../src';
+import { beatTexts, countWords, docToHtml, docToMarkdown, docToPlainText, frameNode, storyImageNode, type PMDoc } from '../src';
 import { setLang } from '../src/i18n';
 
 const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -56,6 +56,16 @@ describe('Versteckte Notiz', () => {
       setLang('de');
     }
     expect(docToHtml(doc)).toContain('Später prüfen.');
+  });
+});
+
+describe('Szenenbilder', () => {
+  it('zeigt das Bild im statischen HTML, aber nicht im Klartext für die KI', () => {
+    const doc: PMDoc = { type: 'doc', content: [para('Text.'), storyImageNode('a/b', 'A <scene>', 'prompt')] };
+    expect(docToPlainText(doc)).toBe('Text.');
+    const html = docToHtml(doc);
+    expect(html).toContain('src="/api/story-images/a%2Fb"');
+    expect(html).toContain('alt="A &lt;scene&gt;"');
   });
 });
 

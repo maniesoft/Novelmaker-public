@@ -208,6 +208,15 @@ CREATE TABLE IF NOT EXISTS novel_covers (
   data BLOB NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS story_images (
+  id TEXT PRIMARY KEY,
+  novel_id TEXT NOT NULL REFERENCES novels(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL,
+  prompt TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_story_images_novel ON story_images(novel_id);
 `;
 
 export function openDb(path = dbPath()): DB {

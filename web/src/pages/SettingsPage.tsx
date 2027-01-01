@@ -23,7 +23,9 @@ import { downloadJsonExport, jsonExportHint } from '../lib/exporting';
 import { keys, patchSettings, queryClient, useCollections, useLogs, useProviders, useSettings, useSystem, type ProviderInfo, type SystemInfo } from '../lib/queries';
 import { toast, useUi } from '../lib/store';
 import { Badge, Button, Checkbox, cn, confirmDialog, Empty, Field, formatDate, Input, Modal, Select, Spinner, Tabs, Textarea } from '../components/ui';
-import { WarningsList } from '../components/ai';
+import { ModelPicker, WarningsList } from '../components/ai';
+import { ImageSizeFields } from '../components/ImageSizeFields';
+import { ImageFormatSelect } from '../components/ImageFormatSelect';
 import { backupNow } from '../components/DataMenu';
 import { languageName, LANGUAGES, t, tn, tr, useLang, type Lang } from '../lib/i18n';
 import { TranslatePage } from './TranslatePage';
@@ -236,7 +238,52 @@ function Collections() {
       </div>
       {isLoading && <Spinner />}
       {current && <CollectionEditor key={current.id} c={current} isDefault={settings?.defaultCollectionId === current.id} />}
+      <ImageGenerationSettings />
       {importing && <ImportCollectionModal onClose={() => setImporting(false)} onDone={(id) => setSelected(id)} />}
+    </div>
+  );
+}
+
+/** Bildgenerierung gehört zur Modellauswahl: Endpunkt, optionaler Modell-Standard und Größen. */
+function ImageGenerationSettings() {
+  const { data: settings } = useSettings();
+  if (!settings) return <Spinner />;
+  const image = settings.image;
+  const set = (patch: Partial<AppSettings>) => patchSettings(patch).catch(toast.error);
+  const hint = t('Optional image model from Model collections. For llama-swap, select an image model here.');
+  return (
+    <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
+      <h2 className="mb-3 text-sm font-semibold">{t('Image generation')}</h2>
+      <Field label={t('Default image model')} hint={hint}>
+        <div className="flex flex-wrap items-center gap-2">
+          <ModelPicker value={image.model ?? null} onChange={(model) => set({ image: { ...image, model } })} />
+          {image.model && (
+            <Button size="sm" variant="ghost" onClick={() => set({ image: { ...image, model: null } })}>
+              {t('Use endpoint only')}
+            </Button>
+          )}
+        </div>
+      </Field>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <Field label={t('Image API endpoint')} className="sm:col-span-2">
+          <Input
+            value={image.endpoint}
+            onChange={(e) => set({ image: { ...image, endpoint: e.target.value } })}
+            placeholder="http://127.0.0.1:8368/sdapi/v1/txt2img"
+          />
+        </Field>
+        <ImageApiKeyInput image={image} />
+      </div>
+      <div className="mt-3">
+        <ImageFormatSelect value={image.format ?? 'png'} onChange={(format) => set({ image: { ...image, format } })} />
+      </div>
+      <div className="mt-3">
+        <ImageSizeFields
+          width={image.width}
+          height={image.height}
+          onChange={(width, height) => set({ image: { ...image, width, height } })}
+        />
+      </div>
     </div>
   );
 }
@@ -563,6 +610,32 @@ function ImportCollectionModal({ onClose, onDone }: { onClose: () => void; onDon
 }
 
 // ---------------------------------------------------------------- Allgemein
+
+function ImageApiKeyInput({ image }: { image: AppSettings['image'] }) {
+  const [key, setKey] = useState('');
+  const save = async () => {
+    if (!key) return;
+    try {
+      await patchSettings({ image: { ...image, apiKey: key } });
+      setKey('');
+      toast.success(t('Saved'));
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+  return (
+    <Field label={t('API key')} hint={image.hasApiKey ? t('enter a new key to replace it') : undefined}>
+      <div className="flex gap-1">
+        <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-…" />
+        {key && (
+          <Button size="sm" variant="primary" onClick={() => void save()}>
+            {t('Save')}
+          </Button>
+        )}
+      </div>
+    </Field>
+  );
+}
 
 function General() {
   const navigate = useNavigate();

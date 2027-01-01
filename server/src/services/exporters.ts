@@ -1,8 +1,10 @@
 // Export (Word, Markdown, Zwischenablage) – ganzer Roman oder ein Akt, Kapitel bzw. eine Szene. Import: siehe importers.ts.
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
-import { CODEX_CHANGE_NODE, countWords, docToMarkdown, docToPlainText, FRAME_NODE, isExcludedFrame, nodesToHtml, novelTextLang, t, type Lang, type Novel, type PMDoc, type PMNode } from '@novelmaker/shared';
+import { AlignmentType, Document, HeadingLevel, ImageRun, Packer, Paragraph, TextRun } from 'docx';
+import { imageSize } from 'image-size';
+import { CODEX_CHANGE_NODE, countWords, docToMarkdown, docToPlainText, FRAME_NODE, isExcludedFrame, nodesToHtml, novelTextLang, STORY_IMAGE_NODE, t, type Lang, type Novel, type PMDoc, type PMNode } from '@novelmaker/shared';
 import { notFound, type DB } from '../db';
 import { getFullScenes, getOutline } from '../repo/novels';
+import { getStoryImage, type StoredStoryImage } from '../repo/storyImages';
 
 export type ExportScope = 'novel' | 'act' | 'chapter' | 'scene';
 
@@ -29,6 +31,14 @@ const actLabel = (title: string, n: number, l: Lang) => (title.trim() ? t('Act {
 const chapterLabel = (title: string, n: number, l: Lang) => title.trim() || t('Chapter {n}', { n }, l);
 const sceneLabel = (title: string, n: number, l: Lang) => title.trim() || t('Scene {n}', { n }, l);
 
+function hasStoryImage(nodes: PMNode[] | undefined): boolean {
+  return (nodes ?? []).some((n) => {
+    if (n.type === STORY_IMAGE_NODE) return true;
+    if (n.type === FRAME_NODE && isExcludedFrame(n)) return false;
+    return hasStoryImage(n.content);
+  });
+}
+
 /**
  * Was in welcher Reihenfolge exportiert wird. Überschriften-Ebenen beginnen beim exportierten Teil mit 1
  * (ganzer Roman: Akte nur, wenn es mehrere gibt). Eine einzelne Szene bekommt keine Überschrift.
@@ -51,7 +61,7 @@ export function planExport(db: DB, novelId: string, scope: ExportScope, itemId: 
         if (content) blocks.push({ kind: 'text', content });
         return;
       }
-      if (!content || !docToPlainText(content).trim()) return;
+      if (!content || (!docToPlainText(content).trim() && !hasStoryImage(content.content))) return;
       if (!first) blocks.push({ kind: 'separator' });
       blocks.push({ kind: 'text', content });
       first = false;
@@ -150,7 +160,58 @@ function runsFrom(nodes: PMNode[] | undefined, bold = false): TextRun[] {
   return runs;
 }
 
-function docParagraphs(doc: PMDoc | undefined): Paragraph[] {
+const WORD_IMAGE_TYPES: Record<string, 'jpg' | 'png' | 'gif'> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+};
+const MAX_WORD_IMAGE_WIDTH = 600;
+const MAX_WORD_IMAGE_HEIGHT = 800;
+
+function altParagraph(alt: string): Paragraph | null {
+  return alt ? new Paragraph({ children: [new TextRun({ text: alt, italics: true })] }) : null;
+}
+
+function storyImageParagraph(node: PMNode, db: DB, novelId: string): Paragraph | null {
+  const alt = String(node.attrs?.alt ?? '');
+  const id = String(node.attrs?.imageId ?? '');
+  if (!id) return altParagraph(alt);
+  let image: StoredStoryImage;
+  try {
+    image = getStoryImage(db, id);
+  } catch {
+    return altParagraph(alt);
+  }
+  // Ein importierter Dokumentknoten darf kein Bild aus einem anderen Roman einbetten.
+  if (image.novelId !== novelId) return altParagraph(alt);
+  const type = WORD_IMAGE_TYPES[image.mime];
+  // docx kann JPEG, PNG und GIF einbetten; für andere Formate bleibt der Alt-Text erhalten.
+  if (!type) return altParagraph(alt);
+  try {
+    const { width: sourceWidth, height: sourceHeight } = imageSize(image.data);
+    if (!sourceWidth || !sourceHeight) return altParagraph(alt);
+    const scale = Math.min(1, MAX_WORD_IMAGE_WIDTH / sourceWidth, MAX_WORD_IMAGE_HEIGHT / sourceHeight);
+    return new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 120, after: 120 },
+      children: [
+        new ImageRun({
+          data: image.data,
+          type,
+          transformation: {
+            width: Math.max(1, Math.round(sourceWidth * scale)),
+            height: Math.max(1, Math.round(sourceHeight * scale)),
+          },
+          altText: alt ? { description: alt } : undefined,
+        }),
+      ],
+    });
+  } catch {
+    return altParagraph(alt);
+  }
+}
+
+function docParagraphs(doc: PMDoc | undefined, db: DB, novelId: string): Paragraph[] {
   const out: Paragraph[] = [];
   const visit = (nodes: PMNode[] | undefined) => {
     for (const n of nodes ?? []) {
@@ -165,6 +226,11 @@ function docParagraphs(doc: PMDoc | undefined): Paragraph[] {
         case 'horizontalRule':
           out.push(new Paragraph({ children: [new TextRun('* * *')], alignment: AlignmentType.CENTER }));
           break;
+        case STORY_IMAGE_NODE: {
+          const paragraph = storyImageParagraph(n, db, novelId);
+          if (paragraph) out.push(paragraph);
+          break;
+        }
         case 'beat':
         case 'hiddenNote':
         case CODEX_CHANGE_NODE:
@@ -183,7 +249,7 @@ function docParagraphs(doc: PMDoc | undefined): Paragraph[] {
 
 const HEADINGS = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4];
 
-export async function renderDocx(plan: ExportPlan): Promise<Buffer> {
+export async function renderDocx(plan: ExportPlan, db: DB): Promise<Buffer> {
   const n = plan.novel;
   const children: Paragraph[] = [];
   if (plan.scope === 'novel') {
@@ -196,7 +262,7 @@ export async function renderDocx(plan: ExportPlan): Promise<Buffer> {
       children.push(new Paragraph({ text: b.text, heading: HEADINGS[Math.min(3, b.level - 1)], pageBreakBefore: b.part !== 'scene' && children.length > 0 }));
     } else if (b.kind === 'separator') {
       children.push(new Paragraph({ children: [new TextRun('* * *')], alignment: AlignmentType.CENTER, spacing: { before: 200, after: 200 } }));
-    } else children.push(...docParagraphs(b.content));
+    } else children.push(...docParagraphs(b.content, db, plan.novel.id));
   }
   const doc = new Document({
     creator: n.author || 'Novelmaker',

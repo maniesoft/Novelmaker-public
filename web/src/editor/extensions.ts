@@ -4,11 +4,12 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } 
 import { findWrapping } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { makeId, type CodexMatcher } from '@novelmaker/shared';
+import { makeId, STORY_IMAGE_NODE, storyImageUrl, type CodexMatcher } from '@novelmaker/shared';
 import { BeatView } from './BeatView';
 import { CodexChangeView } from './CodexChangeView';
 import { FrameView } from './FrameView';
 import { NoteView } from './NoteView';
+import { StoryImageView } from './StoryImageView';
 import { asidesIn, deleteManuscript, leafText, manuscriptText, withoutAsides } from './selection';
 import { locale, N_, t } from '../lib/i18n';
 
@@ -46,6 +47,49 @@ export function frameStamp(d = new Date()): string {
 }
 
 export const BEAT_GENERATE_EVENT = 'nm-beat-generate';
+
+/** Bildblock im Manuskript. Die ID verweist auf die binäre story_images-Tabelle. */
+export const StoryImage = Node.create({
+  name: STORY_IMAGE_NODE,
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      imageId: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-image-id'),
+        renderHTML: (attrs) => ({ 'data-image-id': attrs.imageId }),
+      },
+      alt: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('alt') ?? '',
+        renderHTML: (attrs) => ({ alt: attrs.alt }),
+      },
+      prompt: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-prompt') ?? '',
+        renderHTML: (attrs) => ({ 'data-prompt': attrs.prompt }),
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'img[data-type="story-image"]' }];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    return [
+      'img',
+      mergeAttributes(HTMLAttributes, {
+        'data-type': 'story-image',
+        src: storyImageUrl(String(node.attrs.imageId ?? '')),
+        alt: String(node.attrs.alt ?? ''),
+      }),
+    ];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(StoryImageView);
+  },
+});
 
 function inBlock(editor: Editor, name: string) {
   const { $from } = editor.state.selection;
@@ -199,7 +243,7 @@ export const Beat = Node.create({
             return false;
           });
           const last = tr.doc.lastChild;
-          if (last && ['beat', 'hiddenNote', 'frame', 'codexChange'].includes(last.type.name)) {
+          if (last && ['beat', 'hiddenNote', 'frame', 'codexChange', STORY_IMAGE_NODE].includes(last.type.name)) {
             tr = tr.insert(tr.doc.content.size, state.schema.nodes.paragraph.create());
             changed = true;
           }

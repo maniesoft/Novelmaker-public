@@ -14,6 +14,7 @@ const schema = new Schema({
     beat: { group: 'block', content: 'inline*', isolating: true, defining: true },
     hiddenNote: { group: 'block', content: 'inline*', isolating: true, defining: true },
     codexChange: { group: 'block', content: 'inline*', isolating: true, defining: true },
+    storyImage: { group: 'block', atom: true, selectable: true },
     frame: { group: 'block', content: '(paragraph | beat | hiddenNote | codexChange)+', defining: true },
   },
 });
@@ -95,6 +96,20 @@ describe('Ausschneiden', () => {
     const state = EditorState.create({ doc: d });
     const tr = deleteManuscript(state.tr, at(d, 'Ganz'), at(d, 'Auch weg.', true));
     expect(blocks(tr.doc)).toEqual(['paragraph:Davor.', 'beat:B', 'paragraph:Danach.']);
+  });
+
+  it('bleibt ein Bild bei Textausschneiden stehen', () => {
+    const d = doc(p('Vor.'), schema.node('storyImage', { imageId: 'img' }), p('Nach.'));
+    const from = at(d, 'Vor');
+    const to = at(d, 'Nach.', true);
+    expect(manuscriptText(d, from, to)).toContain('Vor.');
+    expect(manuscriptText(d, from, to)).toContain('Nach.');
+    const tr = deleteManuscript(EditorState.create({ doc: d }).tr, from, to);
+    let images = 0;
+    tr.doc.descendants((node) => {
+      if (node.type.name === 'storyImage') images++;
+    });
+    expect(images).toBe(1);
   });
 
   it('auch in Rahmen', () => {

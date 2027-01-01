@@ -192,6 +192,24 @@ body {
   @apply -mx-4 mb-1 border-b border-violet-200/80 px-3 py-1 font-sans text-[13px] font-medium text-violet-900 dark:border-violet-800/60 dark:text-violet-100;
 }
 
+/* Szenenbilder */
+.story-image-node {
+  @apply my-4;
+}
+.story-image-editor,
+.story-image-static {
+  @apply max-h-[32rem] w-full rounded-lg border border-stone-200 object-contain dark:border-stone-700;
+}
+.story-image-static {
+  @apply my-4 block;
+}
+.story-image-delete {
+  @apply opacity-0 transition-opacity group-hover/story-image:opacity-100 focus:opacity-100;
+}
+.story-image-selected .story-image-editor {
+  @apply ring-2 ring-violet-500 ring-offset-2;
+}
+
 /* Kodex-Erwähnungen */
 .codex-mention {
   text-decoration: underline;

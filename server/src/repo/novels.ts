@@ -609,10 +609,14 @@ export function getCover(db: DB, novelId: string): { mime: string; data: Buffer;
 
 const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-export function setCover(db: DB, novelId: string, mime: string, data: Buffer): Novel {
+export function setCover(db: DB, novelId: string, mime: string, data: Buffer, opts: { generated?: boolean } = {}): Novel {
   getNovel(db, novelId);
   if (!COVER_TYPES.includes(mime)) throw new HttpError(400, t('Please choose an image (JPEG, PNG, WebP, or GIF).'));
-  if (data.length > 8 * 1024 * 1024) throw new HttpError(400, t('The image is too large (max. 8 MB).'));
+  const maxBytes = opts.generated ? 20 * 1024 * 1024 : 8 * 1024 * 1024;
+  if (data.length > maxBytes) {
+    if (opts.generated) throw new HttpError(400, t('The image is too large (max. 20 MB).'));
+    throw new HttpError(400, t('The image is too large (max. 8 MB).'));
+  }
   db.prepare(
     'INSERT INTO novel_covers (novel_id, mime, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(novel_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at',
   ).run(novelId, mime, data, now());

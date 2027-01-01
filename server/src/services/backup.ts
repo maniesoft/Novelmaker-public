@@ -97,6 +97,7 @@ const TABLES = [
   'series',
   'novels',
   'novel_covers',
+  'story_images',
   'acts',
   'chapters',
   'scenes',
@@ -128,7 +129,18 @@ export function exportJson(db: DB): Record<string, unknown> {
       Object.fromEntries(
         Object.entries(r).map(([k, v]) => {
           if (name === 'providers' && k === 'api_key') return [k, v ? MASKED_API_KEY : ''];
-          // Binärdaten (Cover) als Base64
+          if (name === 'settings' && k === 'value' && typeof v === 'string') {
+            try {
+              const settings = JSON.parse(v);
+              if (settings?.image?.apiKey) {
+                settings.image.apiKey = MASKED_API_KEY;
+                return [k, JSON.stringify(settings)];
+              }
+            } catch {
+              /* kein JSON */
+            }
+          }
+          // Binärdaten (Cover und Szenenbilder) als Base64
           return [k, Buffer.isBuffer(v) ? v.toString('base64') : v];
         }),
       ),

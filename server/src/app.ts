@@ -12,6 +12,7 @@ import { registerCodexRoutes } from './routes/codex';
 import { registerPromptRoutes } from './routes/prompts';
 import { registerLlmRoutes } from './routes/llm';
 import { registerGenerateRoutes } from './routes/generate';
+import { registerImageRoutes } from './routes/images';
 import { registerChatRoutes } from './routes/chat';
 import { registerMiscRoutes } from './routes/misc';
 import { registerSystemRoutes } from './routes/system';
@@ -54,6 +55,7 @@ export async function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: bool
   registerPromptRoutes(app, ctx);
   registerLlmRoutes(app, ctx);
   registerGenerateRoutes(app, ctx);
+  registerImageRoutes(app, ctx);
   registerChatRoutes(app, ctx);
   registerMiscRoutes(app, ctx);
   registerSystemRoutes(app, ctx);

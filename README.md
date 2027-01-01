@@ -91,6 +91,20 @@ Type `/` at the start of an empty line to insert a beat, a note or a frame, or t
 
 Select text and choose **Rewrite**, **Shorten**, **Expand** or **Instruction…** (your own instruction, e.g. "more tension, shorter sentences"). You see before and after side by side and can accept, stash or regenerate. **Continue writing** (toolbar or `/`) drafts the next passage from the cursor.
 
+### Images from the manuscript
+
+The **Image** button next to **Continue writing** offers **From chapter** and **From highlighted text**. Novelmaker saves the current edits, fills in the dialog's prompt from the selected text or the whole chapter (including its title), and leaves the prompt editable before generation. Beats, hidden notes and codex-change blocks are not included in a highlighted-text prompt.
+
+Set **Settings → Model collections → Image generation** to a Stable Diffusion WebUI-compatible `txt2img` endpoint. For [sd.cpp](https://github.com/leejet/stable-diffusion.cpp), start its server and use `http://127.0.0.1:8368/sdapi/v1/txt2img` (the default). An optional API key is sent as a bearer token; leave the replacement field blank to keep an existing key. The server relays `prompt`, `negative_prompt`, `width`, `height` and `response_format`; the text is sent to that API, so use a local endpoint if you want to keep it on your computer. Long chapter text may need to be shortened in the prompt dialog to fit the model’s prompt limit.
+
+For [llama-swap](https://github.com/mostlygeek/llama-swap), add a **Custom** provider with base URL `http://127.0.0.1:8080/v1` (adjust the address/port), load its models, and add the desired image model to a model collection. Set the image endpoint to `http://127.0.0.1:8080/v1/images/generations`, or leave it blank when a model is selected to derive that endpoint from the provider. Choose the default image model in this tab or override it in the **Image** dialog. The relay then sends `model`, `prompt`, and `size` (for example `1024x1024`) and accepts the OpenAI-style `data` response as well as sd.cpp’s `images` response. The selected provider’s API key is used when present. With no selected model, direct txt2img generation continues to work.
+
+Choose **PNG** (the default), **JPEG**, or **WebP** in the image settings or the **Image** dialog. Generated responses are normalized to the selected format. **WebP is not supported for Word (.docx) export**, so choose PNG or JPEG when you need a Word export.
+
+The size presets include 512 and 1024 pixel square, portrait and landscape formats, plus 1536 × 1024 and 1024 × 1536. **Other** allows custom dimensions from 64 to 4096 pixels.
+
+Choose **Generate Image Prompt** to use the selected text model to turn the chapter or highlighted passage into an image prompt. The summarization instructions are editable under **AI prompt instructions**, and the resulting prompt remains editable before image generation. Choose **Insert into story** to put the image at the cursor (or at the end of the scene if the editor is not open); it then appears in both the editor and the manuscript view. Images are stored as binary data in SQLite and included in database backups. **Download** remains available as a separate option. In **Novel settings → Basics → Cover**, **Generate image** opens the same dialog in cover mode, using the novel’s title and description as optional source text; **Use as cover** saves the generated image as the novel cover.
+
 ### Know the cost before you click
 
 <img src="docs/screenshots/cost-estimate.png" alt="Hover card with estimated input and response tokens, total cost, maximum cost at max_tokens, price per million tokens and context window usage" width="560">
@@ -226,7 +240,8 @@ Browser (http://localhost:3000)
 Node.js server (Fastify)
   ├─ SQLite database: one file with everything
   ├─ prompt engine and codex matcher (same code as in the browser)
-  └─ LLM client ──▶ OpenRouter · Venice.AI · Ollama · LM Studio · KoboldCpp · any OpenAI-compatible API
+  ├─ LLM client ──▶ OpenRouter · Venice.AI · Ollama · LM Studio · KoboldCpp · any OpenAI-compatible API
+  └─ Image client ──▶ Stable Diffusion WebUI-compatible txt2img API (including sd.cpp)
 ```
 
 The server is needed for two reasons: browsers often cannot reach local AI servers directly (CORS), and a single database file is easier to back up and move than browser storage. The `shared/` package (prompt engine, codex matcher, types) runs both in the browser and on the server. That way the live preview and the name highlighting behave exactly like the real generation.

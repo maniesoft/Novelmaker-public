@@ -22,6 +22,7 @@ import {
   setCodexMatcher,
   setSlashIndex,
   SlashCommands,
+  StoryImage,
   slashKey,
   type SlashCommandId,
 } from './extensions';
@@ -74,6 +75,7 @@ export function SceneEditor({ novelId, sceneId, content, autoFocus, onWords, pla
         HiddenNote,
         CodexChange,
         Frame,
+        StoryImage,
         CodexHighlight,
         FocusBlock,
         ManuscriptSelection,

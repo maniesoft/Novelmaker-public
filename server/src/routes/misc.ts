@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { CodexMatcher, effectiveCodex, matchStateByScene, t, type AppSettings } from '@novelmaker/shared';
 import type { AppContext } from '../app';
 import { listCodexForNovel, listSnippets } from '../repo/codex';
-import { getAppSettings, updateAppSettings } from '../repo/settings';
+import { getPublicAppSettings, updateAppSettings } from '../repo/settings';
 import { exportJson, listBackups } from '../services/backup';
 import { loadCodexTimeline } from '../services/codexChanges';
 import type { SummaryJobOptions } from '../services/jobs';
@@ -20,8 +20,11 @@ function excerpt(text: string, index: number, len: number): string {
 export function registerMiscRoutes(app: FastifyInstance, { db, jobs }: AppContext) {
   app.get('/api/health', async () => ({ ok: true }));
 
-  app.get('/api/settings', async () => getAppSettings(db));
-  app.patch<{ Body: Partial<AppSettings> }>('/api/settings', async (req) => updateAppSettings(db, req.body ?? {}));
+  app.get('/api/settings', async () => getPublicAppSettings(db));
+  app.patch<{ Body: Partial<AppSettings> }>('/api/settings', async (req) => {
+    updateAppSettings(db, req.body ?? {});
+    return getPublicAppSettings(db);
+  });
 
   // ------------------------------------------------------------ Jobs
   app.get('/api/jobs', async () => jobs.list());

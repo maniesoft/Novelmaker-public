@@ -11,16 +11,25 @@ export function setSettingsValue(db: DB, key: string, value: unknown) {
 }
 
 export function getAppSettings(db: DB): AppSettings {
-  const s = { ...DEFAULT_APP_SETTINGS, ...getSettingsValue<Partial<AppSettings>>(db, 'app', {}) };
+  const stored = getSettingsValue<Partial<AppSettings>>(db, 'app', {});
+  const s = { ...DEFAULT_APP_SETTINGS, ...stored, image: { ...DEFAULT_APP_SETTINGS.image, ...stored.image } };
   if (!isLang(s.language)) s.language = DEFAULT_APP_SETTINGS.language;
   return s;
 }
 
+export function getPublicAppSettings(db: DB): AppSettings {
+  const s = getAppSettings(db);
+  return { ...s, image: { ...s.image, apiKey: '', hasApiKey: !!s.image.apiKey } };
+}
+
 export function updateAppSettings(db: DB, patch: Partial<AppSettings>): AppSettings {
   const current = getAppSettings(db);
+  const imagePatch = patch.image ? { ...patch.image } : null;
+  if (imagePatch) delete imagePatch.hasApiKey;
   const next: AppSettings = {
     ...current,
     ...patch,
+    image: imagePatch ? { ...current.image, ...imagePatch, apiKey: imagePatch.apiKey || current.image.apiKey } : current.image,
     lastSelections: patch.lastSelections ? { ...current.lastSelections, ...patch.lastSelections } : current.lastSelections,
   };
   if (!isLang(next.language)) next.language = current.language;

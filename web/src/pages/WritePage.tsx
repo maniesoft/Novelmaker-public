@@ -6,6 +6,7 @@ import {
   EyeOff,
   FilePlus2,
   Focus,
+  Image as ImageIcon,
   PanelLeft,
   PanelRight,
   Redo2,
@@ -15,7 +16,7 @@ import {
   Undo2,
   Zap,
 } from 'lucide-react';
-import { docToHtml, type Outline, type PMDoc, type SceneMeta } from '@novelmaker/shared';
+import { docToHtml, storyImageNode, type Outline, type PMDoc, type Scene, type SceneMeta } from '@novelmaker/shared';
 import { Button, cn, Empty, formatNumber, IconButton, Menu, MenuItem, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 import { invalidateNovel, keys, queryClient, useManuscript, useOutline, useScene } from '../lib/queries';
@@ -24,10 +25,12 @@ import { SceneEditor } from '../editor/SceneEditor';
 import { BeatRail } from '../editor/BeatRail';
 import { ContinuePanel, RewritePanel, useContinue } from '../editor/RewritePanel';
 import { CodexCreatePanel } from '../editor/CodexCreatePanel';
-import { saveAllOrThrow, useActiveEditor, useSaveState } from '../editor/scope';
+import { getLiveEditor, saveAllOrThrow, useActiveEditor, useSaveState } from '../editor/scope';
 import { OutlineTree, chapterLabel, sceneLabel, visibility } from './OutlineTree';
 import { SceneCodexStateChip, ScenePanel, ScenePovChip } from './ScenePanel';
 import { PinMenu, PinnedPanel, usePinnedItems } from '../components/Pinned';
+import { ImageDialog, type ImageDraft, type ImageInsert } from '../components/ImageDialog';
+import { manuscriptText } from '../editor/selection';
 import { t, tn } from '../lib/i18n';
 
 function findScene(outline: Outline, id: string | undefined) {
@@ -261,6 +264,7 @@ function Toolbar({ outline, sceneId, novelWords, sceneWords, manuscript }: { out
   const navigate = useNavigate();
   const novelId = outline.novel.id;
   const [, force] = useState(0);
+  const [imageDraft, setImageDraft] = useState<ImageDraft | null>(null);
   useEffect(() => {
     if (!editor) return;
     const h = () => force((x) => x + 1);
@@ -271,6 +275,45 @@ function Toolbar({ outline, sceneId, novelWords, sceneWords, manuscript }: { out
   }, [editor]);
 
   const ready = !!editor && !editor.isDestroyed && !!activeScene;
+  const selectionText = editor && !editor.isDestroyed ? manuscriptText(editor.state.doc, editor.state.selection.from, editor.state.selection.to) : '';
+  const openImage = async (source: 'chapter' | 'selection') => {
+    if (!editor || !activeScene || editor.isDestroyed) return;
+    const selected = source === 'selection' ? manuscriptText(editor.state.doc, editor.state.selection.from, editor.state.selection.to) : '';
+    if (source === 'selection' && !selected.trim()) return;
+    try {
+      // Kapitel text ist serverseitig gespeichert; die Markierung wird vorher aus dem live Editor gelesen.
+      await saveAllOrThrow();
+      let text = selected;
+      if (source === 'chapter') {
+        const chapter = outline.acts.flatMap((a) => a.chapters).find((c) => c.scenes.some((s) => s.id === activeScene));
+        if (!chapter) return;
+        const scenes = await Promise.all(chapter.scenes.map((s) => api.get<Scene>(`/api/scenes/${s.id}`)));
+        text = [chapter.title, ...scenes.map((s) => s.text)].filter(Boolean).join('\n\n');
+      }
+      if (!text.trim()) return toast.error(t('The scene has no text yet.'));
+      setImageDraft({ prompt: text, source, novelId, sceneId: activeScene });
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+  const insertImage = async (image: ImageInsert) => {
+    const draft = imageDraft;
+    const sceneId = draft?.sceneId;
+    if (!draft || !sceneId || !image.id) return;
+    const node = storyImageNode(image.id, image.prompt, image.prompt);
+    const editor = getLiveEditor(sceneId);
+    if (editor && !editor.isDestroyed) {
+      editor.chain().focus().insertContentAt(editor.state.selection.to, node).run();
+      await saveAllOrThrow();
+      return;
+    }
+    // Manuscript-Ansicht ohne sichtbaren Editor: denselben Knoten per Szenen-PATCH anhängen.
+    const scene = await api.get<Scene>(`/api/scenes/${sceneId}`);
+    const content: PMDoc = { ...scene.content, content: [...(scene.content.content ?? []), node, { type: 'paragraph' }] };
+    await api.patch(`/api/scenes/${sceneId}`, { content });
+    await invalidateNovel(draft.novelId);
+    await queryClient.invalidateQueries({ queryKey: keys.scene(sceneId) });
+  };
   const split = async (mode: 'scene' | 'chapter') => {
     if (!editor || !activeScene || !editor.isEditable) return;
     // Erst speichern, dann den Editor sperren: Der Text wird erst gekürzt, wenn der Server die Teilung bestätigt hat –
@@ -340,6 +383,25 @@ function Toolbar({ outline, sceneId, novelWords, sceneWords, manuscript }: { out
       <Menu
         align="start"
         trigger={(openMenu, ref) => (
+          <Button ref={ref} size="sm" variant="ghost" disabled={!ready} icon={<ImageIcon className="size-4 text-violet-600" />} onClick={openMenu} title={t('Generate image')}>
+            <span className="hidden @3xl:inline">{t('Image')}</span>
+          </Button>
+        )}
+      >
+        {(close) => (
+          <>
+            <MenuItem icon={<ImageIcon />} onClick={() => (close(), void openImage('chapter'))}>
+              {t('From chapter')}
+            </MenuItem>
+            <MenuItem icon={<ImageIcon />} disabled={!selectionText.trim()} onClick={() => (close(), void openImage('selection'))}>
+              {t('From highlighted text')}
+            </MenuItem>
+          </>
+        )}
+      </Menu>
+      <Menu
+        align="start"
+        trigger={(openMenu, ref) => (
           <Button ref={ref} size="sm" variant="ghost" disabled={!ready} icon={<Scissors className="size-4" />} onClick={openMenu} title={t('Split scene or chapter at the cursor')}>
             <span className="hidden @3xl:inline">{t('Split')}</span>
           </Button>
@@ -376,6 +438,7 @@ function Toolbar({ outline, sceneId, novelWords, sceneWords, manuscript }: { out
           <PanelRight className="size-4" />
         </IconButton>
       )}
+      <ImageDialog draft={imageDraft} onClose={() => setImageDraft(null)} onInsert={insertImage} />
     </div>
   );
 }

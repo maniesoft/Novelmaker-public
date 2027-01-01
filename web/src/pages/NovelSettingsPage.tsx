@@ -10,6 +10,7 @@ import { Badge, Button, Checkbox, cn, confirmDialog, Field, Input, Modal, Select
 import { SummariesDialog } from '../components/SummariesDialog';
 import { LanguageSelect, novelDeleteConfirm, PovSelect } from './LibraryPage';
 import { coverUrl, NovelCover } from '../components/NovelCover';
+import { ImageDialog, type ImageDraft } from '../components/ImageDialog';
 import { t } from '../lib/i18n';
 
 function Section({ title, children, hint }: { title: string; children: ReactNode; hint?: ReactNode }) {
@@ -437,6 +438,11 @@ async function prepareCover(file: File): Promise<{ mime: string; data: string }>
 function CoverField({ novel, onChanged }: { novel: Novel; onChanged: (n: Novel) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [generateDraft, setGenerateDraft] = useState<ImageDraft | null>(null);
+  const openGenerate = () => {
+    const text = [novel.title, novel.author, novel.description, novel.summary].filter(Boolean).join('\n\n') || novel.title || t('Untitled');
+    setGenerateDraft({ prompt: text, source: 'cover', novelId: novel.id });
+  };
   const upload = async (file: File) => {
     setBusy(true);
     try {
@@ -486,7 +492,7 @@ function CoverField({ novel, onChanged }: { novel: Novel; onChanged: (n: Novel) 
           if (f) void upload(f);
         }}
       />
-      <div className="mt-1.5 flex gap-2 text-xs">
+      <div className="mt-1.5 flex flex-wrap gap-2 text-xs">
         <button type="button" className="text-amber-700 hover:underline dark:text-amber-400" onClick={() => fileRef.current?.click()}>
           {novel.coverVersion ? t('Change') : t('Choose image')}
         </button>
@@ -501,6 +507,18 @@ function CoverField({ novel, onChanged }: { novel: Novel; onChanged: (n: Novel) 
           </>
         )}
       </div>
+      <button type="button" className="mt-2 text-amber-700 hover:underline dark:text-amber-400" onClick={openGenerate}>
+        {t('Generate image')}
+      </button>
+      <ImageDialog
+        draft={generateDraft}
+        onClose={() => setGenerateDraft(null)}
+        onInsert={async (image) => {
+          const updated = await api.put<Novel>(`/api/novels/${novel.id}/cover`, { src: image.src });
+          afterNovelSaved(updated);
+          onChanged(updated);
+        }}
+      />
     </div>
   );
 }

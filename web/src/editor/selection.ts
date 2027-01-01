@@ -3,7 +3,7 @@
 // sie werden weder mitkopiert noch an die KI geschickt und bleiben im Text stehen.
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
-import { BEAT_NODE, CODEX_CHANGE_NODE, NOTE_NODE } from '@novelmaker/shared';
+import { BEAT_NODE, CODEX_CHANGE_NODE, NOTE_NODE, STORY_IMAGE_NODE } from '@novelmaker/shared';
 
 export interface Range {
   from: number;
@@ -12,6 +12,9 @@ export interface Range {
 
 const ASIDE = new Set([BEAT_NODE, NOTE_NODE, CODEX_CHANGE_NODE]);
 const isAside = (node: PMNode) => ASIDE.has(node.type.name);
+// Bilder sind kein Text: sie bleiben bei KI-Bearbeitungen stehen, werden aber nicht als Text geschickt.
+const PROTECTED = new Set([...ASIDE, STORY_IMAGE_NODE]);
+const isProtected = (node: PMNode) => PROTECTED.has(node.type.name);
 
 /** Zeilenumbruch (Umschalt+Enter) als „\n“, wie TipTap beim Kopieren */
 export const leafText = (node: PMNode) => (node.type.name === 'hardBreak' ? '\n' : '');
@@ -23,10 +26,10 @@ export const leafText = (node: PMNode) => (node.type.name === 'hardBreak' ? '\n'
 export function asidesIn(doc: PMNode, from: number, to: number): { node: PMNode; pos: number }[] {
   if (from >= to) return [];
   const $from = doc.resolve(from);
-  for (let d = $from.sharedDepth(to); d > 0; d--) if (isAside($from.node(d))) return [];
+  for (let d = $from.sharedDepth(to); d > 0; d--) if (isProtected($from.node(d))) return [];
   const out: { node: PMNode; pos: number }[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
-    if (!isAside(node)) return true;
+    if (!isProtected(node)) return true;
     out.push({ node, pos });
     return false;
   });

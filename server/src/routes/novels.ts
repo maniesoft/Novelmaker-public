@@ -5,6 +5,7 @@ import { HttpError } from '../db';
 import * as R from '../repo/novels';
 import { getAppSettings } from '../repo/settings';
 import { createBackup } from '../services/backup';
+import { imageBytes } from '../services/imageSource';
 import { planExport, renderClipboard, renderDocx, renderMarkdown, type ExportScope } from '../services/exporters';
 import { EXTRAS_KINDS, planExtras, renderExtrasDocx, renderExtrasMarkdown } from '../services/exportExtras';
 import { analyzeExtrasImport, runExtrasImport } from '../services/importExtras';
@@ -84,9 +85,14 @@ export function registerNovelRoutes(app: FastifyInstance, { db }: AppContext) {
     reply.header('Content-Type', c.mime).header('Cache-Control', 'private, max-age=31536000, immutable');
     return reply.send(c.data);
   });
-  app.put<{ Params: P; Body: { mime: string; data: string } }>('/api/novels/:id/cover', async (req) => {
+  app.put<{ Params: P; Body: { mime?: string; data?: string; src?: string } }>('/api/novels/:id/cover', async (req) => {
+    // Generierte Bilder können als Data-URL oder externe URL direkt übernommen werden.
+    if (req.body?.src) {
+      const image = await imageBytes(req.body.src);
+      return R.setCover(db, req.params.id, image.mime, image.data, { generated: true });
+    }
     if (!req.body?.data) throw new HttpError(400, t('No image received.'));
-    return R.setCover(db, req.params.id, req.body.mime, Buffer.from(req.body.data, 'base64'));
+    return R.setCover(db, req.params.id, req.body.mime ?? '', Buffer.from(req.body.data, 'base64'));
   });
   app.delete<{ Params: P }>('/api/novels/:id/cover', async (req) => R.deleteCover(db, req.params.id));
 
@@ -107,7 +113,7 @@ export function registerNovelRoutes(app: FastifyInstance, { db }: AppContext) {
     if (format === 'clipboard') return { label: plan.label, ...renderClipboard(plan) };
     const name = scope === 'novel' ? plan.novel.title : `${plan.novel.title} - ${plan.label}`;
     if (format === 'markdown') return sendMarkdown(reply, name, renderMarkdown(plan));
-    return sendDocx(reply, name, await renderDocx(plan));
+    return sendDocx(reply, name, await renderDocx(plan, db));
   });
   /** Kodex, Snippets oder Chats als Word oder Markdown; bei Chats mit ?item=<Chat-ID> nur dieser eine Chat. */
   type ExtrasReq = { Params: P & { what: string; format: string }; Querystring: { item?: string } };

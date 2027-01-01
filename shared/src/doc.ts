@@ -8,6 +8,16 @@ export const NOTE_NODE = 'hiddenNote';
 export const CODEX_CHANGE_NODE = 'codexChange';
 /** Rahmen um Absätze (z. B. zwischengespeicherte KI-Varianten); `excluded` = nicht an die KI, nicht in Wortzahl und Export */
 export const FRAME_NODE = 'frame';
+/** Bildblock im Szenen-Text; die binären Daten liegen in story_images. */
+export const STORY_IMAGE_NODE = 'storyImage';
+
+export function storyImageUrl(imageId: string): string {
+  return `/api/story-images/${encodeURIComponent(imageId)}`;
+}
+
+export function storyImageNode(imageId: string, alt: string, prompt = ''): PMNode {
+  return { type: STORY_IMAGE_NODE, attrs: { imageId, alt, prompt } };
+}
 
 export function isExcludedFrame(node: PMNode): boolean {
   return node.type === FRAME_NODE && node.attrs?.excluded !== false;
@@ -259,6 +269,11 @@ export function nodesToHtml(nodes: PMNode[] | undefined, opts: HtmlOptions = {})
           return `<li>${nodesToHtml(n.content, opts)}</li>`;
         case 'horizontalRule':
           return '<hr>';
+        case STORY_IMAGE_NODE: {
+          const id = String(n.attrs?.imageId ?? '');
+          if (!id) return '';
+          return `<img class="story-image-static" data-type="story-image" data-image-id="${esc(id)}" data-prompt="${esc(String(n.attrs?.prompt ?? ''))}" src="${storyImageUrl(id)}" alt="${esc(String(n.attrs?.alt ?? ''))}">`;
+        }
         case BEAT_NODE:
           if (opts.manuscript) return '';
           return `<div class="beat-static${isAiHiddenBeat(n) ? ' beat-static-ai-hidden' : ''}"><span class="beat-static-label">${esc(t('Beat'))}</span>${inlineHtml(n.content)}</div>`;
